@@ -1,6 +1,6 @@
 # Web2D Rig
 
-[英語](../README.md) | 日本語
+[English](../README.md) | 日本語
 
 - 公開版: https://ta98cb250f.github.io/web2d-rig/
 
