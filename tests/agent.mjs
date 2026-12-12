@@ -274,6 +274,11 @@ try {
       await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
       const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "walking-girl" }));
       assert.ok(r.parts.length >= 10);
+      const pp = await sp.evaluate(async () => { const C = window.web2dRig.call;
+        const a = await C("pull_points", { part: "スカート", points: [40], dx: 10, dy: -5, param: "スカート前", value: 20 });
+        const b = await C("pull_points", { part: "スカート", points: [40], dx: 10, radius: 0, clip: "歩き", time: 0.5 });
+        return { a, b }; });
+      assert.ok(pp.a.moved > 5 && pp.a.selected === 1, JSON.stringify(pp.a)); assert.equal(pp.b.moved, 1);
       const k = await sp.evaluate(() => window.web2dRig.call("simplify_keys", { tolerance: 8, same_times: true }));
       assert.ok(k.keys_after <= k.keys_before && k.key_times > 3, JSON.stringify(k));
       assert.deepEqual(serrs, []);

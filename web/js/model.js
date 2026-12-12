@@ -408,6 +408,22 @@ export function setPartKey(clip, partId, ch, t, v, eps = 1e-4) {
   keys.sort((a, b) => a.t - b.t);
 }
 
+// ---- まとめて・やわらかく動かす: 選んだ点は 1、まわりの点は選んだ点までの距離が radius より近いほど強く（cos で 1 → 0）----
+export function softFactors(pts, selected, radius = 0) {
+  const sel = [...new Set(selected)].filter((i) => i >= 0 && i < pts.length), on = new Set(sel);
+  return pts.map((p, k) => {
+    if (on.has(k)) return 1;
+    if (!(radius > 0) || !sel.length) return 0;
+    let d = Infinity; for (const i of sel) d = Math.min(d, Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    return d < radius ? 0.5 + 0.5 * Math.cos((Math.PI * d) / radius) : 0;
+  });
+}
+// 四角の中の点の番号
+export function pointsInRect(pts, a, b) {
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
+  return pts.map((p, i) => (p[0] >= x0 && p[0] <= x1 && p[1] >= y0 && p[1] <= y1 ? i : -1)).filter((i) => i >= 0);
+}
+
 // ---- キーを減らす: 動きがほぼ変わらない範囲で、骨とパラメータのキーを間引く ----
 // 骨のキーは、その骨と子孫の骨の根元・先の位置（キーだけの姿勢、揺れ物なし）が元の動きから tol px 以内に収まるものだけ消す。
 // パラメータのキーは値の差が paramTol 以内。緩急（ease）の付いたキーがあるチャンネルは触らない。1つずつ、ずれの一番小さいキーから消す。
@@ -471,7 +487,7 @@ export function simplifyClip(project, clip, opts = {}) {
     const chans = [];
     for (const b of project.bones) { const tr = clip.tracks[b.id]; if (tr) for (const ch of CHANNELS) if (tr[ch] && tr[ch].length >= 3 && !tr[ch].some((k) => k.ease)) chans.push({ keys: tr[ch], def: DEFAULTS[ch] }); }
     const pch = [];
-    for (const [id, keys] of Object.entries(clip.params || {})) if (keys.length >= 3 && !keys.some((k) => k.ease)) { const prm = (project.params || []).find((x) => x.id === id); pch.push({ keys, def: prm ? prm.default ?? 0 : 0 }); }
+    for (const [id, keys] of Object.entries(clip.params || {})) if (keys.length >= 3 && !keys.some((k) => k.ease)) { const prm = (project.params || []).find((x) => x.id === id); pch.push({ keys, def: prm ? prm.def ?? 0 : 0 }); }
     const all = [...chans, ...pch];
     all.forEach((c) => { c.keys.sort((a, b) => a.t - b.t); c.ref = times.map((t) => evalChannel(c.keys, t, clip, c.def)); });
     pch.forEach((c) => { c.param = true; });
@@ -532,7 +548,7 @@ export function simplifyClip(project, clip, opts = {}) {
     }, DEFAULTS[ch]);
   }
   for (const [id, keys] of Object.entries(clip.params || {})) {
-    const prm = (project.params || []).find((x) => x.id === id), def = prm ? prm.default ?? 0 : 0;
+    const prm = (project.params || []).find((x) => x.id === id), def = prm ? prm.def ?? 0 : 0;
     const ref = times.map((t) => evalChannel(keys, t, clip, def));
     reduce(keys, (j) => Math.abs(evalChannel(keys, times[j], clip, def) - ref[j]) / paramTol, def);
   }
