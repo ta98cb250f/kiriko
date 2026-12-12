@@ -1000,7 +1000,7 @@ function setTime(t) {
 let playStart = 0, playT0 = 0;
 function togglePlay() { app.playing ? stopPlay() : startPlay(); }
 function startPlay() { if (!curClip()) return; app.playing = true; playStart = performance.now(); playT0 = app.time; $("btnPlay").textContent = "■"; }
-function stopPlay() { app.playing = false; $("btnPlay").textContent = "▶"; }
+function stopPlay() { app.playing = false; $("btnPlay").textContent = "▶"; refreshProps(); }
 function fitView() {
   if (app.mode === "source") {
     const c = selImage() && images.get(app.sel.imageId); if (!c) return;
@@ -1369,7 +1369,7 @@ function refreshProps() {
   if (app.mode === "anim" && p.params.length) {
     el.append(h4("パラメータ（変えると今の時刻にキー）"));
     const vals = M.paramValues(p, curClip(), app.time);
-    for (const q of p.params) el.append(slider(q, vals[q.id], (v) => { M.setParamKey(ensureClip(), q.id, snapTime(app.time), v); redraw(); }, () => commit()));
+    for (const q of p.params) { const sl = slider(q, vals[q.id], (v) => { M.setParamKey(ensureClip(), q.id, snapTime(app.time), v); redraw(); }, () => commit()); sl.dataset.param = q.id; el.append(sl); }
   }
   if (app.mode === "anim" && curClip()) { const c = curClip(); el.append(h4("アニメ: " + c.name)); el.append(noteField(c, "例: 全力で走る。1周で左右1歩ずつ")); }
   if (app.mode === "source") { el.append(h4("キャラクター")); el.append(noteField(p, "例: 筋肉質の格闘家。横向きに右へ走る")); }
@@ -1377,6 +1377,17 @@ function refreshProps() {
   if (app.mode === "anim" && !p.bones.length) el.append(para("先に「4 ボーン」で骨を作り、「5 ウェイト」で部品に付けてください。"));
 }
 
+// 再生中など、時刻が変わったらアニメのパラメータのスライダーを今の値に合わせる（指で動かしている最中のものは触らない）
+function syncParamSliders() {
+  if (app.mode !== "anim") return;
+  const ls = document.querySelectorAll("#props label.slider[data-param]"); if (!ls.length) return;
+  const vals = M.paramValues(P(), curClip(), app.time);
+  for (const l of ls) {
+    const r = l.querySelector("input"), num = l.querySelector(".mono"), v = vals[l.dataset.param];
+    if (v == null || document.activeElement === r || r.matches(":active")) continue;
+    r.value = v; num.textContent = (+v).toFixed(2);
+  }
+}
 function slider(q, value, oninput, onchange) {
   const l = document.createElement("label"); l.className = "slider";
   const name = document.createElement("span"); name.textContent = q.name;
@@ -1666,7 +1677,7 @@ function loop(now) {
     if (clip) {
       let t = playT0 + ((now - playStart) / 1000) * app.speed;
       if (clip.loop) t %= clip.length; else if (t >= clip.length) { t = clip.length; stopPlay(); }
-      app.time = t; $("timeLabel").textContent = t.toFixed(3) + " s"; drawTimeline(); app.dirty = true;
+      app.time = t; $("timeLabel").textContent = t.toFixed(3) + " s"; drawTimeline(); syncParamSliders(); app.dirty = true;
     }
   }
   if (app.dirty) { app.dirty = false; try { render(); } catch (e) { console.error(e); } }
