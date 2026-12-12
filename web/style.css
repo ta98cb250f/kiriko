@@ -1,0 +1,115 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { display: grid; grid-template-rows: auto 1fr auto; font: 13px/1.4 system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; background: #1e1f22; color: #ddd; overflow: hidden; }
+button, select, input { font: inherit; color: #eee; background: #2d2f34; border: 1px solid #45484f; border-radius: 4px; padding: 3px 8px; }
+button:hover { background: #393c43; }
+button.primary { background: #2f5fb3; border-color: #3d71cc; }
+button.active { background: #4a5a7a; border-color: #7f9bd1; }
+button.small { padding: 1px 6px; font-size: 12px; }
+button:disabled { opacity: .4; }
+input.num { width: 70px; }
+.mono { font-family: ui-monospace, monospace; }
+.sep { width: 1px; height: 20px; background: #45484f; margin: 0 4px; }
+.grow { flex: 1; }
+.hint { color: #999; font-size: 12px; font-weight: normal; }
+.chk { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
+header { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: #27292d; border-bottom: 1px solid #111; flex-wrap: wrap; }
+header .title { margin-right: 6px; }
+.projname { width: 130px; }
+#modes { display: flex; gap: 2px; }
+main { display: grid; grid-template-columns: 230px 1fr 270px; min-height: 0; }
+aside { overflow: auto; background: #25272b; padding: 6px; }
+#left { border-right: 1px solid #111; }
+#right { border-left: 1px solid #111; }
+aside h3 { margin: 8px 0 4px; font-size: 13px; display: flex; justify-content: space-between; align-items: center; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+.list li:hover { background: #30333a; }
+.list li.sel { background: #3a4a6a; }
+.list li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.list li img { width: 28px; height: 28px; object-fit: contain; background: #444 repeating-conic-gradient(#555 0 25%, #444 0 50%) 0 0/8px 8px; }
+.list li button { padding: 0 4px; font-size: 11px; }
+#viewport { position: relative; overflow: hidden; background: #3a3c41 repeating-conic-gradient(#404247 0 25%, #3a3c41 0 50%) 0 0/24px 24px; }
+#viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#hint { position: absolute; left: 8px; bottom: 6px; color: #ccc; background: #0009; padding: 2px 8px; border-radius: 4px; font-size: 12px; pointer-events: none; }
+#props label { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin: 4px 0; }
+#props label input:not([type=checkbox]), #props label select { width: 130px; }
+#props h4 { margin: 10px 0 4px; border-bottom: 1px solid #3a3c41; padding-bottom: 2px; }
+#props .row { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0; }
+#props p { margin: 4px 0; color: #aaa; }
+footer { background: #25272b; border-top: 1px solid #111; }
+.tlbar { display: flex; gap: 6px; align-items: center; padding: 4px 8px; flex-wrap: wrap; }
+#tlScroll { height: 150px; overflow-y: auto; overflow-x: hidden; }
+#tlCanvas { display: block; width: 100%; }
+dialog { background: #2a2c31; color: #ddd; border: 1px solid #555; border-radius: 6px; max-width: 640px; }
+dialog label { display: flex; justify-content: space-between; gap: 10px; margin: 6px 0; }
+dialog label input { width: 260px; }
+dialog menu { display: flex; justify-content: flex-end; gap: 6px; padding: 0; }
+.help li { margin: 6px 0; }
+
+/* 画面の上のボタン（修飾キー・キーの代わり） */
+#modbar { position: absolute; left: 6px; top: 6px; right: 6px; display: flex; gap: 4px; flex-wrap: wrap; pointer-events: none; }
+#modbar button { pointer-events: auto; background: #2d2f34e0; }
+#modbar button.active { background: #4a5a7a; border-color: #9fb6e6; }
+#viewport canvas, #modbar { touch-action: none; }
+#tlCanvas { touch-action: pan-y; }
+.mobile, .mobile-block { display: none; }
+.mobile-block .row { display: flex; gap: 6px; }
+body { height: 100dvh; grid-template-columns: minmax(0, 1fr); }
+header, main, footer, #viewport { min-width: 0; }
+
+/* 狭い画面（スマートフォン）: 一覧は常に表示する（文字を小さく） */
+@media (max-width: 900px) {
+  .mobile-block { display: block; }
+  .desktop, #modes .num { display: none; }
+  header { gap: 4px; padding: 4px; flex-wrap: wrap; }
+  header .title, header .sep, header .grow { display: none; }
+  header button { padding: 6px 8px; }
+  #modes { order: 10; width: 100%; overflow-x: auto; }
+  #modes button { flex: 1; font-size: 12px; padding: 7px 2px; white-space: nowrap; }
+  .projname { width: 80px; }
+  #btnUndo, #btnRedo { padding: 6px 12px; }
+  aside { font-size: 12px; padding: 4px; }
+  aside h3 { font-size: 12px; margin: 4px 0 2px; }
+  .list li { padding: 4px 2px; }
+  .list li img { width: 22px; height: 22px; }
+  .list li button { padding: 3px 6px; font-size: 12px; }
+  #props label input:not([type=checkbox]), #props label select { width: 90px; }
+  #props button { padding: 5px 7px; font-size: 12px; }
+  .tlbar { flex-wrap: nowrap; overflow-x: auto; }
+  .tlbar > * { flex: none; }
+  #tlScroll { height: 100px; }
+  #modbar button { padding: 7px 10px; }
+  #hint:not([data-flash]) { display: none; }
+  #hint { right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+}
+/* 縦画面: 上に描く画面、真ん中の段に左（一覧）と右（設定）、下にタイムライン */
+@media (max-width: 900px) and (orientation: portrait) {
+  main { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) 30dvh; }
+  #viewport { grid-column: 1 / span 2; grid-row: 1; }
+  #left { grid-column: 1; grid-row: 2; border-right: 1px solid #111; border-top: 1px solid #111; }
+  #right { grid-column: 2; grid-row: 2; border-left: none; border-top: 1px solid #111; }
+}
+/* 横の狭い画面: 左の一覧は常に表示、右の設定は引き出し */
+@media (max-width: 900px) and (orientation: landscape) {
+  .mobile#btnRight { display: inline-block; }
+  main { grid-template-columns: 170px minmax(0, 1fr); position: relative; }
+  #right { position: absolute; top: 0; bottom: 0; right: 0; z-index: 5; width: min(300px, 60vw); box-shadow: 0 0 20px #000a; display: none; }
+  body.show-right #right { display: block; }
+  /* 高さが足りないので、ヘッダーとモードを1行に、タイムラインと道具の段を低く */
+  header { flex-wrap: nowrap; }
+  #modes { order: 0; width: auto; flex: 1; min-width: 0; }
+  #modes button { padding: 5px 2px; }
+  header button { padding: 4px 7px; }
+  .projname { width: 64px; }
+  #tlScroll { height: 64px; }
+  .tlbar button, .tlbar select { padding: 3px 7px; }
+  #modbar button { padding: 4px 8px; font-size: 12px; }
+}
+
+#props label.slider { display: grid; grid-template-columns: 1fr 120px 40px; }
+#props label.slider input { width: 100%; }
+
+#props label.note { display: block; }
+#props label.note textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; font: inherit; background: #1b1c20; color: inherit; border: 1px solid #444; border-radius: 4px; padding: 4px; resize: vertical; }
+#props canvas.easeview { display: block; margin: 4px 0; background: #1b1c20; border-radius: 4px; }

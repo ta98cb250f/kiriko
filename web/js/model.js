@@ -1,0 +1,610 @@
+// プロジェクトのデータと計算（配置・骨・ウェイト・補間・スキニング）。DOM に依存しない（node で検査できる）
+import { mat, mul, inv, apply, distToSegment, meshFromOutline, triangulateInside, pointInPolygon } from "./geom.js";
+
+let _seq = 0;
+export const uid = (p) => p + Date.now().toString(36) + (++_seq).toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+
+export function newProject() {
+  return {
+    format: "kiriko-project", version: 1, name: "character",
+    images: [], parts: [], bones: [], clips: [],
+    deformers: [], params: [], shapes: [],
+    settings: { exportScale: 1, fps: 30, meshStep: 40 },
+  };
+}
+
+// ---- 部品 ----
+// 部品の配置: world = T(x,y) R(rot) S(scale) (p - pivot)。p は元画像の座標
+export const partMatrix = (part) => mul(mat(part.rot || 0, part.x, part.y, part.scale || 1, part.scale || 1), [1, 0, 0, 1, -part.pivot[0], -part.pivot[1]]);
+
+export function bboxOf(pts) {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of pts) { minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y); }
+  return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
+}
+
+// 輪郭を少し外へ広げる（縁の半透明の画素をメッシュに入れるため）
+export function inflate(poly, d) {
+  const n = poly.length;
+  let area = 0;
+  for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+  const sgn = area > 0 ? 1 : -1;
+  return poly.map((p, i) => {
+    const a = poly[(i - 1 + n) % n], b = poly[(i + 1) % n];
+    let nx = (b[1] - a[1]) * sgn, ny = -(b[0] - a[0]) * sgn;
+    const l = Math.hypot(nx, ny) || 1;
+    return [p[0] + (nx / l) * d, p[1] + (ny / l) * d];
+  });
+}
+
+export function makePart(project, image, outline, name) {
+  const bb = bboxOf(outline);
+  const pivot = [Math.round(bb.minX + bb.w / 2), Math.round(bb.minY + bb.h / 2)];
+  const part = {
+    id: uid("p"), name: name || "部品" + (project.parts.length + 1), imageId: image.id,
+    outline: outline.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]),
+    pivot, x: pivot[0], y: pivot[1], rot: 0, scale: 1,
+    z: project.parts.length ? Math.max(...project.parts.map((p) => p.z)) + 1 : 0,
+    visible: true, bones: [], weights: {}, weightMode: "auto",
+  };
+  remesh(part, project.settings.meshStep);
+  return part;
+}
+
+export function remesh(part, step) {
+  const ring = inflate(part.outline, 1.5);
+  const m = meshFromOutline(ring, Math.max(6, step));
+  part.mesh = { verts: m.verts.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]), tris: m.tris, nOutline: m.nOutline };
+}
+
+// 頂点の追加・削除のあと三角形を作り直す（輪郭は先頭 nOutline 個の頂点）
+export function retriangulate(part) {
+  const m = part.mesh;
+  const ring = m.verts.slice(0, m.nOutline);
+  m.tris = triangulateInside(m.verts, ring);
+}
+
+export function restVerts(part) {
+  const M = partMatrix(part);
+  return part.mesh.verts.map((p) => apply(M, p));
+}
+
+// ---- 骨 ----
+// 骨は休みの姿勢を世界座標で持つ: 根元 (x,y)、向き rot、長さ length
+export const boneRestWorld = (b) => mat(b.rot, b.x, b.y);
+export const boneById = (project, id) => project.bones.find((b) => b.id === id);
+
+export function boneLocalRest(project, b) {
+  const W = boneRestWorld(b);
+  if (!b.parent) return W;
+  return mul(inv(boneRestWorld(boneById(project, b.parent))), W);
+}
+
+// 親が子より先に来る順
+export function bonesSorted(project) {
+  const out = [], seen = new Set(), byId = new Map(project.bones.map((b) => [b.id, b]));
+  const visit = (b) => {
+    if (seen.has(b.id)) return;
+    seen.add(b.id);
+    if (b.parent && byId.has(b.parent)) visit(byId.get(b.parent));
+    out.push(b);
+  };
+  project.bones.forEach(visit);
+  return out;
+}
+
+export function descendants(project, id) {
+  const out = [];
+  const walk = (pid) => project.bones.filter((b) => b.parent === pid).forEach((b) => { out.push(b); walk(b.id); });
+  walk(id);
+  return out;
+}
+
+// 姿勢（骨ごとの休みからのずれ）: {boneId: {rot, x, y, sx}} から世界の行列
+export function poseWorld(project, pose) {
+  const W = {};
+  for (const b of bonesSorted(project)) {
+    const R = boneLocalRest(project, b);
+    const o = (pose && pose[b.id]) || {};
+    const ang = Math.atan2(R[1], R[0]) + (o.rot || 0);
+    const L = mat(ang, R[4] + (o.x || 0), R[5] + (o.y || 0), o.sx ?? 1, 1);
+    W[b.id] = b.parent && W[b.parent] ? mul(W[b.parent], L) : L;
+  }
+  return W;
+}
+
+export function skinMatrices(project, pose) {
+  const W = poseWorld(project, pose), S = {};
+  for (const b of project.bones) S[b.id] = mul(W[b.id], inv(boneRestWorld(b)));
+  return { W, S };
+}
+
+// 部品を動かす候補の骨。指定がなければ、部品にいちばん近い骨とその親・子
+// （全部の骨を候補にすると、横向きで胴に重なる腕が胴の骨にも引かれて伸びる）
+export function partBones(project, part) {
+  if (part.bones && part.bones.length) return part.bones.filter((id) => boneById(project, id));
+  if (!project.bones.length) return [];
+  const V = restVerts(part);
+  let best = null, bd = Infinity;
+  for (const b of project.bones) {
+    const a = [b.x, b.y], c = [b.x + Math.cos(b.rot) * b.length, b.y + Math.sin(b.rot) * b.length];
+    let s = 0;
+    for (const p of V) s += distToSegment(p, a, c);
+    if (s < bd) { bd = s; best = b; }
+  }
+  const ids = [best.id];
+  if (best.parent && boneById(project, best.parent)) ids.push(best.parent);
+  for (const b of project.bones) if (b.parent === best.id) ids.push(b.id);
+  return ids;
+}
+
+// 距離によるウェイト: 近い骨ほど強く、上位3本まで
+export function autoWeights(project, part, falloff = 4) {
+  const ids = partBones(project, part);
+  const V = restVerts(part);
+  part.weights = {};
+  ids.forEach((id) => (part.weights[id] = new Array(V.length).fill(0)));
+  if (!ids.length) return;
+  const segs = ids.map((id) => {
+    const b = boneById(project, id);
+    return [[b.x, b.y], [b.x + Math.cos(b.rot) * b.length, b.y + Math.sin(b.rot) * b.length]];
+  });
+  V.forEach((p, i) => {
+    const ws = segs.map(([a, c]) => 1 / Math.pow(distToSegment(p, a, c) + 1, falloff));
+    const order = ws.map((w, k) => [w, k]).sort((u, v) => v[0] - u[0]).slice(0, 3);
+    const sum = order.reduce((s, [w]) => s + w, 0);
+    order.forEach(([w, k]) => (part.weights[ids[k]][i] = Math.round((w / sum) * 1000) / 1000));
+  });
+}
+
+export function normalizeWeights(part, nVerts) {
+  const ids = Object.keys(part.weights);
+  for (let i = 0; i < nVerts; i++) {
+    let s = 0;
+    for (const id of ids) s += part.weights[id][i] || 0;
+    if (s > 0) for (const id of ids) part.weights[id][i] = (part.weights[id][i] || 0) / s;
+  }
+}
+
+// 頂点を足した・消したあとにウェイトの配列を合わせる（足した頂点は最も近い頂点の値）
+export function syncWeights(project, part, oldVerts) {
+  if (part.weightMode === "auto") return autoWeights(project, part);
+  const V = part.mesh.verts;
+  for (const id of Object.keys(part.weights)) {
+    const old = part.weights[id];
+    part.weights[id] = V.map((p) => {
+      let best = 0, bd = Infinity;
+      oldVerts.forEach((q, k) => { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d < bd) { bd = d; best = k; } });
+      return old[best] || 0;
+    });
+  }
+}
+
+// 骨を消したとき・変えたときにウェイトを掃除
+export function cleanWeights(project) {
+  for (const part of project.parts) {
+    for (const id of Object.keys(part.weights)) if (!boneById(project, id)) delete part.weights[id];
+    part.bones = (part.bones || []).filter((id) => boneById(project, id));
+    if (part.weightMode === "auto") autoWeights(project, part);
+    else normalizeWeights(part, part.mesh.verts.length);
+  }
+}
+
+export function skinnedVerts(project, part, S, values, anim) {
+  const V = values || anim ? deformedRestVerts(project, part, values || {}, anim) : restVerts(part);
+  const ids = Object.keys(part.weights).filter((id) => S[id]);
+  if (!ids.length) return V;
+  return V.map((p, i) => {
+    let x = 0, y = 0, s = 0;
+    for (const id of ids) {
+      const w = part.weights[id][i] || 0;
+      if (!w) continue;
+      const q = apply(S[id], p);
+      x += w * q[0]; y += w * q[1]; s += w;
+    }
+    return s > 1e-6 ? [x / s, y / s] : p;
+  });
+}
+
+// ---- アニメーション ----
+export const CHANNELS = ["rot", "x", "y", "sx"];
+export const DEFAULTS = { rot: 0, x: 0, y: 0, sx: 1 };
+
+export function newClip(name) {
+  return { id: uid("c"), name: name || "clip", length: 1, loop: true, interp: "smooth", tracks: {}, parts: {}, params: {}, deforms: {} };
+}
+
+function sortedKeys(keys) { return keys.slice().sort((a, b) => a.t - b.t); }
+
+// キーごとの緩急（そのキーから次のキーまでの区間に効く）。なし＝アニメ全体の補間（なめらか / 直線）
+// "linear" 直線、"step" 次のキーまで止める、"in" ゆっくり出る、"out" ゆっくり止まる、"inout" 両方、[x1, y1, x2, y2] 3次ベジェ（CSS の cubic-bezier と同じ）
+export const EASE_PRESETS = { in: [0.42, 0, 1, 1], out: [0, 0, 0.58, 1], inout: [0.42, 0, 0.58, 1] };
+export function easeCurve(ease) {
+  const b = Array.isArray(ease) ? ease : EASE_PRESETS[ease];
+  return b ? b.map(Number) : null;
+}
+// 3次ベジェ (0,0)-(x1,y1)-(x2,y2)-(1,1) の x=u の y
+export function bezierEase(b, u) {
+  const [x1, y1, x2, y2] = b;
+  const bx = (s) => 3 * (1 - s) * (1 - s) * s * x1 + 3 * (1 - s) * s * s * x2 + s * s * s;
+  const by = (s) => 3 * (1 - s) * (1 - s) * s * y1 + 3 * (1 - s) * s * s * y2 + s * s * s;
+  let lo = 0, hi = 1, s = u;
+  for (let i = 0; i < 40; i++) { s = (lo + hi) / 2; if (bx(s) < u) lo = s; else hi = s; }
+  return by(s);
+}
+
+// 1つのチャンネルの値。smooth は Catmull-Rom（ループなら端を回り込む）、linear は直線
+export function evalChannel(keys, t, clip, def) {
+  if (!keys || !keys.length) return def;
+  const K = sortedKeys(keys), n = K.length, L = clip.length;
+  if (n === 1) return K[0].v;
+  let i = -1;
+  for (let k = 0; k < n; k++) if (K[k].t <= t) i = k;
+  let k0, k1, t0, t1;
+  if (i === -1 || i === n - 1) {
+    if (!clip.loop) return i === -1 ? K[0].v : K[n - 1].v;
+    k0 = n - 1; k1 = 0; t0 = K[n - 1].t; t1 = K[0].t + L;
+    if (i === -1) t += L;
+  } else { k0 = i; k1 = i + 1; t0 = K[k0].t; t1 = K[k1].t; }
+  const u = t1 > t0 ? (t - t0) / (t1 - t0) : 0;
+  const p1 = K[k0].v, p2 = K[k1].v;
+  const e = K[k0].ease;
+  if (e === "step") return p1;
+  if (e === "linear") return p1 + (p2 - p1) * u;
+  const bz = easeCurve(e);
+  if (bz) return p1 + (p2 - p1) * bezierEase(bz, u);
+  if (clip.interp === "linear") return p1 + (p2 - p1) * u;
+  // 前後のキー（ループなら回り込み、時間の間隔の違いを考慮した Catmull-Rom）
+  const at = (k) => {
+    if (clip.loop) { const m = ((k % n) + n) % n; return { v: K[m].v, t: K[m].t + Math.floor(k / n) * L }; }
+    const m = Math.max(0, Math.min(n - 1, k));
+    return { v: K[m].v, t: K[m].t + (k - m) * 1e-3 };
+  };
+  const base = k0 === n - 1 && k1 === 0 ? n - 1 : k0;
+  const a = at(base - 1), b = { v: p1, t: t0 }, c = { v: p2, t: t1 }, d = at(base + 2);
+  if (!clip.loop) { if (base === 0) a.v = b.v; if (base + 1 >= n - 1) d.v = c.v; }
+  const dt = c.t - b.t;
+  const m1 = b.t - a.t > 1e-9 ? ((c.v - a.v) / (c.t - a.t)) * dt : 0;
+  const m2 = d.t - c.t > 1e-9 ? ((d.v - b.v) / (d.t - b.t)) * dt : 0;
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * m2;
+}
+
+export function evalStep(keys, t, def) {
+  if (!keys || !keys.length) return def;
+  const K = sortedKeys(keys);
+  let v = K[K.length - 1].v;
+  for (const k of K) if (k.t <= t) v = k.v;
+  if (t < K[0].t) v = K[K.length - 1].v;
+  return v;
+}
+
+// 姿勢 = キーの補間 + 揺れ物（ばね）の遅れ。opts.physics === false ならキーだけ（編集で値を読むとき）
+export function clipPose(project, clip, t, opts = {}) {
+  const pose = clipPoseKeys(project, clip, t);
+  if (opts.physics === false || !clip) return pose;
+  const sim = springSim(project, clip);
+  if (!sim) return pose;
+  for (const [id, off] of Object.entries(sim.at(t))) { pose[id] ||= { ...DEFAULTS }; pose[id].rot = (pose[id].rot || 0) + off; }
+  return pose;
+}
+
+// ---- 揺れ物（ばね）: 骨の先を質点にして、キーの動きに遅れて付いていく角度を足す ----
+// bone.spring = { freq: 揺れの速さ (Hz), damping: 減衰比 (0〜1), gravity: 下向きの重力 (px/s²), mix: 効き (0〜1) }
+// アニメの時刻だけで決まるように、0 秒から一定の刻みで計算し（ループなら3周して落ち着いた最後の周）、結果を表にしておく
+export const SPRING_DEFAULTS = { freq: 2.5, damping: 0.4, gravity: 0, mix: 1 };
+const SIM_DT = 1 / 120;
+const simCache = new WeakMap();
+export function springBones(project) { return bonesSorted(project).filter((b) => b.spring); }
+export function springSim(project, clip) {
+  const sb = springBones(project);
+  if (!sb.length) return null;
+  const sig = JSON.stringify([clip.tracks, clip.length, clip.loop, clip.interp, project.bones.map((b) => [b.id, b.parent, b.x, b.y, b.rot, b.length, b.spring])]);
+  const c = simCache.get(clip);
+  if (c && c.sig === sig && c.project === project) return c.sim;
+  const steps = Math.max(1, Math.round(clip.length / SIM_DT)), dt = clip.length / steps;
+  const cycles = clip.loop ? 3 : 1;
+  const st = {}, off = {};
+  const table = sb.map(() => new Float32Array(steps + 1));
+  for (let cyc = 0; cyc < cycles; cyc++) {
+    for (let i = 0; i <= steps; i++) {
+      if (cyc > 0 && i === 0) continue; // ループの継ぎ目は前の周の最後と同じ時刻
+      const t = Math.min(clip.length, i * dt);
+      const base = clipPoseKeys(project, clip, clip.loop && i === steps ? 0 : t);
+      sb.forEach((b, j) => {
+        const sp = { ...SPRING_DEFAULTS, ...b.spring };
+        const pose = {};
+        for (const [id, o] of Object.entries(base)) pose[id] = { ...o };
+        for (const [id, a] of Object.entries(off)) if (id !== b.id) { pose[id] ||= { ...DEFAULTS }; pose[id].rot = (pose[id].rot || 0) + a; }
+        const W = poseWorld(project, pose)[b.id];
+        const o0 = apply(W, [0, 0]), tip = apply(W, [b.length, 0]);
+        let s = st[b.id];
+        if (!s) s = st[b.id] = { p: tip.slice(), v: [0, 0] };
+        else {
+          const w = 2 * Math.PI * sp.freq, k = w * w, cdamp = 2 * sp.damping * w;
+          // 半陰的オイラー（刻みを細かくして安定させる）
+          for (let q = 0; q < 4; q++) {
+            const h = dt / 4;
+            s.v[0] += (k * (tip[0] - s.p[0]) - cdamp * s.v[0]) * h;
+            s.v[1] += (k * (tip[1] - s.p[1]) - cdamp * s.v[1] + sp.gravity) * h;
+            s.p[0] += s.v[0] * h; s.p[1] += s.v[1] * h;
+          }
+          // 骨の長さを保つ（振り子）
+          const dx = s.p[0] - o0[0], dy = s.p[1] - o0[1], L = Math.hypot(dx, dy) || 1, len = Math.hypot(tip[0] - o0[0], tip[1] - o0[1]);
+          s.p = [o0[0] + (dx / L) * len, o0[1] + (dy / L) * len];
+        }
+        let a = Math.atan2(s.p[1] - o0[1], s.p[0] - o0[0]) - Math.atan2(tip[1] - o0[1], tip[0] - o0[0]);
+        a = Math.atan2(Math.sin(a), Math.cos(a));
+        a = Math.max(-1.6, Math.min(1.6, a)) * sp.mix;
+        off[b.id] = a;
+        table[j][i] = a;
+        if (clip.loop && i === steps) table[j][0] = a; // ループの 0 秒は前の周の終わりと同じ
+      });
+    }
+  }
+  const sim = {
+    at(t) {
+      const L = clip.length, u = clip.loop ? (((t % L) + L) % L) / dt : Math.max(0, Math.min(steps, t / dt));
+      const i = Math.min(steps - 1, Math.floor(u)), f = u - i, out = {};
+      sb.forEach((b, j) => (out[b.id] = table[j][i] * (1 - f) + table[j][Math.min(steps, i + 1)] * f));
+      return out;
+    },
+  };
+  simCache.set(clip, { sig, sim, project });
+  return sim;
+}
+
+export function clipPoseKeys(project, clip, t) {
+  const pose = {};
+  if (!clip) return pose;
+  for (const b of project.bones) {
+    const tr = clip.tracks[b.id];
+    if (!tr) continue;
+    const o = {};
+    for (const ch of CHANNELS) o[ch] = evalChannel(tr[ch], t, clip, DEFAULTS[ch]);
+    pose[b.id] = o;
+  }
+  return pose;
+}
+
+// 部品の表示・描画順の切り替え（段階的）
+export function clipPartState(project, clip, t) {
+  const st = {};
+  for (const p of project.parts) {
+    const tr = clip && clip.parts && clip.parts[p.id];
+    const op0 = p.opacity ?? 1;
+    st[p.id] = { visible: tr ? evalStep(tr.visible, t, p.visible) : p.visible, z: tr ? evalStep(tr.z, t, p.z) : p.z,
+      opacity: tr && tr.opacity && tr.opacity.length ? Math.max(0, Math.min(1, evalChannel(tr.opacity, t, clip, op0))) : op0 };
+  }
+  return st;
+}
+
+export function setKey(clip, boneId, ch, t, v, eps = 1e-4) {
+  clip.tracks[boneId] ||= {};
+  const keys = (clip.tracks[boneId][ch] ||= []);
+  const k = keys.find((k) => Math.abs(k.t - t) < eps);
+  if (k) k.v = v; else keys.push({ t, v });
+  keys.sort((a, b) => a.t - b.t);
+}
+
+export function setParamKey(clip, paramId, t, v, eps = 1e-4) {
+  clip.params ||= {};
+  const keys = (clip.params[paramId] ||= []);
+  const k = keys.find((k) => Math.abs(k.t - t) < eps);
+  if (k) k.v = v; else keys.push({ t, v });
+  keys.sort((a, b) => a.t - b.t);
+}
+
+export function setPartKey(clip, partId, ch, t, v, eps = 1e-4) {
+  clip.parts ||= {};
+  clip.parts[partId] ||= {};
+  const keys = (clip.parts[partId][ch] ||= []);
+  const k = keys.find((k) => Math.abs(k.t - t) < eps);
+  if (k) k.v = v; else keys.push({ t, v });
+  keys.sort((a, b) => a.t - b.t);
+}
+
+export function keyTimes(clip, boneId) {
+  const s = new Set();
+  const tr = clip.tracks[boneId];
+  if (tr) for (const ch of CHANNELS) (tr[ch] || []).forEach((k) => s.add(Math.round(k.t * 1e4) / 1e4));
+  return [...s].sort((a, b) => a - b);
+}
+
+export function allKeyTimes(clip) {
+  const s = new Set();
+  for (const id of Object.keys(clip.tracks)) keyTimes(clip, id).forEach((t) => s.add(t));
+  for (const pt of Object.values(clip.parts || {})) for (const keys of Object.values(pt)) keys.forEach((k) => s.add(Math.round(k.t * 1e4) / 1e4));
+  for (const keys of Object.values(clip.params || {})) keys.forEach((k) => s.add(Math.round(k.t * 1e4) / 1e4));
+  for (const keys of Object.values(clip.deforms || {})) keys.forEach((k) => s.add(Math.round(k.t * 1e4) / 1e4));
+  return [...s].sort((a, b) => a - b);
+}
+
+export function hitPart(project, partStates, posedVerts, p) {
+  const order = project.parts.slice().sort((a, b) => partStates[b.id].z - partStates[a.id].z);
+  for (const part of order) {
+    if (!partStates[part.id].visible) continue;
+    const V = posedVerts[part.id];
+    for (const [a, b, c] of part.mesh.tris) if (pointInPolygon(p, [V[a], V[b], V[c]])) return part;
+  }
+  return null;
+}
+
+// ---- デフォーマー（Live2D 型） ----
+// 格子デフォーマー: 休みの姿勢の世界座標の矩形 (x, y, w, h) に cols×rows の点。部品は part.deformer で付く。
+// パラメータ: 値（min..max、既定 def）。形（shape）: あるパラメータのある値のときの、格子の点・部品の頂点のずれ。
+// 値の間は隣の形どうしを直線で混ぜ（既定値ではずれ 0）、複数のパラメータのずれは足し合わせる。
+// 順番: 部品の休みの頂点 → 格子で曲げる → 部品の頂点の形を足す → 骨でスキニング
+
+export function ensureDeformData(project) {
+  project.deformers ||= []; project.params ||= []; project.shapes ||= [];
+  for (const c of project.clips) { c.params ||= {}; c.deforms ||= {}; }
+  return project;
+}
+
+export function newParam(project, name) {
+  const p = { id: uid("q"), name: name || "パラメータ" + (project.params.length + 1), min: -1, max: 1, def: 0 };
+  project.params.push(p);
+  return p;
+}
+
+export function newDeformer(project, parts, cols = 4, rows = 4, pad = 10) {
+  const pts = [];
+  for (const part of parts) pts.push(...restVerts(part));
+  const bb = bboxOf(pts);
+  const d = { id: uid("d"), name: "格子" + (project.deformers.length + 1), x: bb.minX - pad, y: bb.minY - pad, w: bb.w + pad * 2, h: bb.h + pad * 2, cols, rows };
+  project.deformers.push(d);
+  for (const part of parts) part.deformer = d.id;
+  return d;
+}
+
+export function gridRest(d) {
+  const out = [];
+  for (let j = 0; j < d.rows; j++) for (let i = 0; i < d.cols; i++) out.push([d.x + (d.w * i) / (d.cols - 1), d.y + (d.h * j) / (d.rows - 1)]);
+  return out;
+}
+
+export function targetSize(project, kind, id) {
+  if (kind === "deformer") { const d = project.deformers.find((x) => x.id === id); return d ? d.cols * d.rows : 0; }
+  const part = project.parts.find((x) => x.id === id); return part ? part.mesh.verts.length : 0;
+}
+
+// パラメータの今の値: 既定値に、アニメのキー（clip.params）や手で決めた値（override）を重ねる
+export function paramValues(project, clip, t, override) {
+  const v = {};
+  for (const p of project.params || []) {
+    let x = p.def;
+    const keys = clip && clip.params && clip.params[p.id];
+    if (keys && keys.length) x = evalChannel(keys, t, clip, p.def);
+    if (override && override[p.id] !== undefined) x = override[p.id];
+    v[p.id] = Math.max(p.min, Math.min(p.max, x));
+  }
+  return v;
+}
+
+// 1つのパラメータ・1つの対象の、値 x のときのずれ（形の間を直線で混ぜる）
+export function shapeOffsetsAt(project, param, kind, id, x, n) {
+  const list = project.shapes.filter((s) => s.param === param.id && s.target.kind === kind && s.target.id === id);
+  if (!list.length) return null;
+  const pts = list.map((s) => ({ v: s.value, o: s.offsets }));
+  if (!pts.some((q) => Math.abs(q.v - param.def) < 1e-9)) pts.push({ v: param.def, o: null });
+  pts.sort((a, b) => a.v - b.v);
+  const get = (q, i) => (q.o && q.o[i]) || [0, 0];
+  let a = pts[0], b = pts[pts.length - 1];
+  if (x <= a.v) b = a; else if (x >= b.v) a = b;
+  else for (let k = 0; k < pts.length - 1; k++) if (x >= pts[k].v && x <= pts[k + 1].v) { a = pts[k]; b = pts[k + 1]; break; }
+  const f = b.v > a.v ? (x - a.v) / (b.v - a.v) : 0;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) { const p = get(a, i), q = get(b, i); out[i] = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f]; }
+  return out;
+}
+
+export function targetOffsets(project, kind, id, values, anim) {
+  const n = targetSize(project, kind, id);
+  const out = new Array(n).fill(null).map(() => [0, 0]);
+  let any = false;
+  const ak = anim && animDeformOffsets(anim.clip, kind + ":" + id, anim.t, n);
+  if (ak) { any = true; for (let i = 0; i < n; i++) { out[i][0] += ak[i][0]; out[i][1] += ak[i][1]; } }
+  for (const param of project.params || []) {
+    const o = shapeOffsetsAt(project, param, kind, id, values[param.id] ?? param.def, n);
+    if (!o) continue;
+    any = true;
+    for (let i = 0; i < n; i++) { out[i][0] += o[i][0]; out[i][1] += o[i][1]; }
+  }
+  return any ? out : null;
+}
+
+export function deformerPoints(project, d, values, anim) {
+  const R = gridRest(d), o = (values || anim) && targetOffsets(project, "deformer", d.id, values || {}, anim);
+  return o ? R.map((p, i) => [p[0] + o[i][0], p[1] + o[i][1]]) : R;
+}
+
+// 格子の点のずれを、なめらか（Catmull-Rom の双3次）に内側の点へ配る。格子の外は端のずれのまま
+const CR = (t) => [(-t * t * t + 2 * t * t - t) / 2, (3 * t * t * t - 5 * t * t + 2) / 2, (-3 * t * t * t + 4 * t * t + t) / 2, (t * t * t - t * t) / 2];
+export function latticeDisplace(d, offs, p) {
+  const gu = Math.max(0, Math.min(d.cols - 1, ((p[0] - d.x) / d.w) * (d.cols - 1)));
+  const gv = Math.max(0, Math.min(d.rows - 1, ((p[1] - d.y) / d.h) * (d.rows - 1)));
+  const ci = Math.min(d.cols - 2, Math.floor(gu)), cj = Math.min(d.rows - 2, Math.floor(gv));
+  const wu = CR(gu - ci), wv = CR(gv - cj);
+  let x = 0, y = 0;
+  for (let b = 0; b < 4; b++) {
+    const j = Math.max(0, Math.min(d.rows - 1, cj - 1 + b));
+    for (let a = 0; a < 4; a++) {
+      const i = Math.max(0, Math.min(d.cols - 1, ci - 1 + a));
+      const w = wu[a] * wv[b], o = offs[j * d.cols + i];
+      x += w * o[0]; y += w * o[1];
+    }
+  }
+  return [x, y];
+}
+
+export function deformedRestVerts(project, part, values, anim) {
+  let V = restVerts(part);
+  const d = part.deformer && (project.deformers || []).find((x) => x.id === part.deformer);
+  if (d) {
+    const offs = targetOffsets(project, "deformer", d.id, values, anim);
+    if (offs) V = V.map((p) => { const q = latticeDisplace(d, offs, p); return [p[0] + q[0], p[1] + q[1]]; });
+  }
+  const po = targetOffsets(project, "part", part.id, values, anim);
+  if (po) V = V.map((p, i) => [p[0] + po[i][0], p[1] + po[i][1]]);
+  return V;
+}
+
+// 形を編集する: パラメータ param の値 x の形（なければ今の見た目から作る）
+export function editableShape(project, param, kind, id, x) {
+  let s = project.shapes.find((q) => q.param === param.id && q.target.kind === kind && q.target.id === id && Math.abs(q.value - x) < 1e-6);
+  if (!s) {
+    const n = targetSize(project, kind, id);
+    const cur = shapeOffsetsAt(project, param, kind, id, x, n) || new Array(n).fill(null).map(() => [0, 0]);
+    s = { id: uid("s"), param: param.id, value: Math.round(x * 1e4) / 1e4, target: { kind, id }, offsets: cur.map((q) => [q[0], q[1]]) };
+    project.shapes.push(s);
+  }
+  return s;
+}
+
+// 部品の頂点数が変わったら、その部品の形を合わせる（足した頂点は近い頂点のずれ）
+export function syncPartShapes(project, part, oldVerts) {
+  const lists = (project.shapes || []).filter((s) => s.target.kind === "part" && s.target.id === part.id).map((s) => [s, "offsets"]);
+  for (const c of project.clips) for (const k of (c.deforms || {})["part:" + part.id] || []) lists.push([k, "v"]);
+  for (const [s, f] of lists) {
+    const old = s[f];
+    s[f] = part.mesh.verts.map((p) => {
+      let best = 0, bd = Infinity;
+      oldVerts.forEach((q, k) => { const d = (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2; if (d < bd) { bd = d; best = k; } });
+      return (old[best] || [0, 0]).slice();
+    });
+  }
+}
+
+// 形（ずれ）を持つ部品: 格子に付いていてその格子に形がある、または部品自身に形がある
+export function deformableParts(project) {
+  const sh = project.shapes || [];
+  const keyed = new Set();
+  for (const c of project.clips) for (const [k, keys] of Object.entries(c.deforms || {})) if (keys.length) keyed.add(k);
+  return project.parts.filter((part) => keyed.has("part:" + part.id) || (part.deformer && keyed.has("deformer:" + part.deformer)) ||
+    sh.some((s) => (s.target.kind === "part" && s.target.id === part.id) || (s.target.kind === "deformer" && s.target.id === part.deformer)));
+}
+
+// ---- アニメの中の変形（パラメータなし）: clip.deforms["deformer:<id>" | "part:<id>"] = [{t, v: [[dx, dy], ...]}] ----
+// 補間は骨と同じ（なめらか / 直線）。値はキーの値の線形結合なので、キーごとの重みを求めて配列を混ぜる
+export function animDeformOffsets(clip, key, t, n) {
+  const keys = clip && clip.deforms && clip.deforms[key];
+  if (!keys || !keys.length) return null;
+  const K = keys.slice().sort((a, b) => a.t - b.t);
+  const out = new Array(n).fill(null).map(() => [0, 0]);
+  K.forEach((k, j) => {
+    const w = evalChannel(K.map((q, i) => ({ t: q.t, v: i === j ? 1 : 0, ease: q.ease })), t, clip, 0);
+    if (Math.abs(w) < 1e-9) return;
+    for (let i = 0; i < n; i++) { const o = k.v[i] || [0, 0]; out[i][0] += w * o[0]; out[i][1] += w * o[1]; }
+  });
+  return out;
+}
+
+export function setDeformKey(clip, key, t, offsets, eps = 1e-4) {
+  clip.deforms ||= {};
+  const keys = (clip.deforms[key] ||= []);
+  const k = keys.find((q) => Math.abs(q.t - t) < eps);
+  const v = offsets.map((o) => [Math.round(o[0] * 100) / 100, Math.round(o[1] * 100) / 100]);
+  if (k) k.v = v; else keys.push({ t, v });
+  keys.sort((a, b) => a.t - b.t);
+}
