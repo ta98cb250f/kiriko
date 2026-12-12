@@ -1,6 +1,6 @@
 # Web2D Rig
 
-[English](../README.md) | 日本語
+[英語](../README.md) | 日本語
 
 - 公開版: https://ta98cb250f.github.io/web2d-rig/
 
@@ -77,15 +77,15 @@ cache = drawFrame(gl, frame, images, { x: 0, y: 0, zoom: 1 }, width, height, cac
 
 ## AI の道具（WebMCP）
 
-Web2D Rig の操作は一通り、AI が呼べる道具（ツール）になっています。WebMCP に対応したブラウザでは、ページを開くと `document.modelContext.registerTool` で登録されます。WebMCP は W3C Web Machine Learning CG の草案です（[仕様](https://webmachinelearning.github.io/webmcp/)）。2026年12月の時点で使えるのは、Chrome の実験的な機能のフラグかオリジントライアルのときだけです。対応していないブラウザ（今のスマートフォンを含む）では何も登録せず、画面の操作は変わりません。
+Web2D Rig の操作は一通り、AI が呼べる道具（ツール）になっています。WebMCP に対応したブラウザでは、ページを開くと `document.modelContext.registerTool` で登録されます。WebMCP は W3C の Web Machine Learning コミュニティグループの草案です（[仕様](https://webmachinelearning.github.io/webmcp/)）。2026年12月の時点で使えるのは、Chrome の実験的な機能のフラグかオリジントライアルのときだけです。対応していないブラウザ（今のスマートフォンを含む）では何も登録せず、画面の操作は変わりません。
 
 WebMCP が無くても、どのブラウザでも `window.web2dRig.call(名前, 入力)` で同じ道具を呼べます。道具の一覧は `window.web2dRig.tools` にあります。Playwright やブラウザを操作する AI からも、そのまま使えます。
 
 ```js
 await web2dRig.call("add_image", { url: "body.png" });
 await web2dRig.call("add_part", { auto_at: [150, 130], name: "胴" });        // 透明な背景の画像なら輪郭を自動でとる
-await web2dRig.call("add_bone", { name: "spine", x: 150, y: 220, tip_x: 150, tip_y: 50 });
-await web2dRig.call("set_keys", { keys: [{ kind: "bone", target: "spine", channel: "rot", time: 0.5, value: 0.2, ease: "inout" }] });
+await web2dRig.call("add_bone", { name: "背骨", x: 150, y: 220, tip_x: 150, tip_y: 50 });
+await web2dRig.call("set_keys", { keys: [{ kind: "bone", target: "背骨", channel: "rot", time: 0.5, value: 0.2, ease: "inout" }] });
 await web2dRig.call("render_frame", { time: 0.25 });                         // 見た目を PNG で確かめる
 ```
 
@@ -99,7 +99,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
 | `open_project` | プロジェクトを開く（JSON か URL。.chara.json と書き出した zip） |
 | `set_project_info` | プロジェクトの名前・説明（書き出しの JSON に入る）、メッシュの細かさ（新しく作る部品の頂点の間隔 px）を変える |
 | `undo` | 直前の変更を取り消して、1つ前の状態に戻す（道具で行った変更も画面での変更も同じ履歴） |
-| `redo` | undo で取り消した変更をやり直す |
+| `redo` | `undo` で取り消した変更をやり直す |
 | `add_image` | 画像を素材に足す（PNG・WebP・JPEG。PSD はレイヤーごとに部品まで作る） |
 | `add_part` | 素材の画像の範囲（多角形・矩形・自動の輪郭）を切り出して部品にする |
 | `update_part` | 部品の配置・描く順・表示・不透明度・説明・輪郭を変える |
@@ -111,7 +111,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
 | `add_deformer` | 部品を覆う格子デフォーマー（cols×rows の点、Catmull-Rom 双3次で頂点を曲げる）を作り、部品を付ける |
 | `set_shape` | パラメータがある値のときの形（ずれ）を作る |
 | `add_clip` | アニメを足す（既定 1 秒・ループ・なめらか補間） |
-| `update_clip` | アニメの名前・長さ・ループ・補間（smooth なめらか / linear 直線）を変える |
+| `update_clip` | アニメの名前・長さ・ループ・補間（なめらか `smooth` / 直線 `linear`）を変える |
 | `set_keys` | アニメにキーをまとめて打つ（骨・パラメータ・不透明度と描く順・変形、キーごとの緩急） |
 | `delete_keys` | キーを消す |
 | `copy_keys` | ある時刻の全部のキー（骨・パラメータ・部品・変形、緩急も）を別の時刻や別のアニメへ写す |
