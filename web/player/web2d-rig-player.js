@@ -199,6 +199,8 @@ export class RigPlayer {
 }
 
 // WebGL で描く（乗算済みのテクスチャ・線形補間・ONE, ONE_MINUS_SRC_ALPHA）。images: { path → 画像（img / canvas / ImageBitmap） }
+// ImageBitmap は createImageBitmap(blob, { premultiplyAlpha: "premultiply" }) で作る（WebGL は ImageBitmap には UNPACK_PREMULTIPLY_ALPHA_WEBGL を使わない。
+// "none" で作ると半透明の縁が乗算されずに明るく出る）。img と canvas はそのままでよい
 export function drawFrame(gl, frame, images, view, w, h, cache = new Map()) {
   if (!gl.__kp) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };

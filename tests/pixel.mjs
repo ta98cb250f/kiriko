@@ -41,8 +41,10 @@ try {
       const { readZip } = await import("/js/unzip.js"); // zip を開くだけ（中身の計算には使わない）
       const files = await readZip(Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)));
       const dec = new TextDecoder(), json = JSON.parse(dec.decode(files.get("character.json")));
-      const img = (path) => createImageBitmap(new Blob([files.get(path)], { type: "image/png" }), { premultiplyAlpha: "none", colorSpaceConversion: "none" });
-      const images = {}; for (const pt of json.parts) images[pt.image] = await img(pt.image);
+      // 部品の画像は乗算済みで作る（WebGL は ImageBitmap には UNPACK_PREMULTIPLY_ALPHA_WEBGL を使わないので、
+      // "none" で作ると半透明の縁が乗算されずに明るく出る）。比べるシートは 2D canvas で読むので "none" のまま
+      const img = (path, premultiplyAlpha = "none") => createImageBitmap(new Blob([files.get(path)], { type: "image/png" }), { premultiplyAlpha, colorSpaceConversion: "none" });
+      const images = {}; for (const pt of json.parts) images[pt.image] = await img(pt.image, "premultiply");
       const pl = new RigPlayer(json), out = [];
       for (const a of json.animations) {
         const meta = JSON.parse(dec.decode(files.get(`sprites/${a.name}.json`))), sheet = await img(`sprites/${a.name}.png`);
