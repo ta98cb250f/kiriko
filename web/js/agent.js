@@ -39,6 +39,7 @@ export function installAgentTools(ctx) {
     const bb = M.bboxOf(M.restVerts(q));
     return { id: q.id, name: q.name, image: q.imageId, x: r2(q.x), y: r2(q.y), rot: r4(q.rot || 0), scale: q.scale ?? 1, pivot: q.pivot, z: q.z, visible: q.visible, opacity: q.opacity ?? 1,
       vertices: q.mesh.verts.length, triangles: q.mesh.tris.length, bounds: [r2(bb.minX), r2(bb.minY), r2(bb.w), r2(bb.h)], deformer: q.deformer || null,
+      clip: q.clip ? { masks: q.clip.masks.map((id) => nameOf(P().parts, id) ?? id), invert: !!q.clip.invert } : null,
       weightMode: q.weightMode, weightBones: Object.keys(q.weights || {}).map((id) => nameOf(P().bones, id) ?? id), description: q.description || "" };
   };
   const boneInfo = (b) => ({ id: b.id, name: b.name, parent: b.parent, x: r2(b.x), y: r2(b.y), rot: r4(b.rot), length: r2(b.length),
@@ -164,13 +165,19 @@ export function installAgentTools(ctx) {
       P().parts.push(q); M.autoWeights(P(), q); app.sel.partId = q.id;
       return after(partInfo(q));
     }, { title: "部品を切り出す" });
-  tool("update_part", "部品の配置・描く順・表示・不透明度・説明・輪郭を変える。位置 x,y は回転の中心 pivot（画像の画素）が来る世界の位置。outline を変えるとメッシュを作り直す。",
+  tool("update_part", "部品の配置・描く順・表示・不透明度・説明・輪郭・クリッピングマスクを変える。位置 x,y は回転の中心 pivot（画像の画素）が来る世界の位置。outline を変えるとメッシュを作り直す。clip_masks に部品を並べると、この部品をその部品（見えているもの）を重ねた形の内側だけに描く（clip_invert なら外側だけ、[] で外す）。",
     { part: { type: "string" }, name: { type: "string" }, x: { type: "number" }, y: { type: "number" }, rot: { type: "number" }, scale: { type: "number" }, pivot: point, z: { type: "number", description: "描く順（大きいほど手前）" },
-      visible: { type: "boolean" }, opacity: { type: "number", minimum: 0, maximum: 1 }, description: { type: "string" }, outline: { type: "array", items: point, minItems: 3 }, mesh_step: { type: "number", description: "メッシュを作り直す（頂点の間隔 px）" } },
+      visible: { type: "boolean" }, opacity: { type: "number", minimum: 0, maximum: 1 }, description: { type: "string" }, outline: { type: "array", items: point, minItems: 3 }, mesh_step: { type: "number", description: "メッシュを作り直す（頂点の間隔 px）" },
+      clip_masks: { type: "array", items: { type: "string" }, description: "クリッピングマスクにする部品（id か名前）。[] で外す" }, clip_invert: { type: "boolean", description: "マスクの外側だけに描く" } },
     async ({ part: ref, ...o } = {}) => {
       const q = part(ref);
       for (const k of ["name", "x", "y", "rot", "scale", "z", "visible", "description"]) if (o[k] != null) q[k] = o[k];
       if (o.pivot) q.pivot = o.pivot;
+      if (o.clip_masks) {
+        const ids = [...new Set(o.clip_masks.map((r) => part(r).id))];
+        if (ids.includes(q.id)) throw new Error("自分自身はマスクにできません");
+        if (ids.length) q.clip = { masks: ids, invert: !!(o.clip_invert ?? q.clip?.invert) }; else delete q.clip;
+      } else if (o.clip_invert != null) { if (!q.clip) throw new Error("先に clip_masks でマスクを決めてください"); q.clip.invert = !!o.clip_invert; }
       if (o.opacity != null) { if (o.opacity >= 0.999) delete q.opacity; else q.opacity = Math.max(0, o.opacity); }
       if (o.outline || o.mesh_step != null || o.x != null || o.y != null || o.rot != null || o.scale != null || o.pivot) {
         const old = q.mesh.verts.map((v) => v.slice());

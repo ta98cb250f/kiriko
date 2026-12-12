@@ -55,7 +55,7 @@ function restore(s) {
 }
 let lastSnap = null;
 function commit() {
-  M.cleanGlues(P());
+  M.cleanGlues(P()); M.cleanClips(P());
   const s = snapshot();
   if (s === lastSnap) return;
   if (lastSnap !== null) { app.undo.push(lastSnap); if (app.undo.length > 200) app.undo.shift(); }
@@ -122,7 +122,17 @@ function drawParts(frame, alpha = 1, tint = null, highlight = null, rr = R) {
     if (!t) continue;
     const uvs = part.mesh.verts.map((p) => [(p[0] - t.origin[0]) / t.w, (p[1] - t.origin[1]) / t.h]);
     const a = (highlight && highlight !== part.id ? alpha * 0.35 : alpha) * (frame.states[part.id].opacity ?? 1);
-    rr.draw(part.id, t.canvas, frame.verts[part.id], uvs, part.mesh.tris, a, tint);
+    const masks = M.clipMasks(P(), part);
+    if (masks) {
+      // クリッピングマスク: 見えているマスクの部品（不透明度つき）を別の面に描き、そのアルファで切り抜く
+      rr.beginMask();
+      for (const m of masks) {
+        const mt = partTex(m); if (!mt || !frame.states[m.id].visible) continue;
+        rr.draw(m.id, mt.canvas, frame.verts[m.id], m.mesh.verts.map((p) => [(p[0] - mt.origin[0]) / mt.w, (p[1] - mt.origin[1]) / mt.h]), m.mesh.tris, frame.states[m.id].opacity ?? 1);
+      }
+      rr.endMask();
+    }
+    rr.draw(part.id, t.canvas, frame.verts[part.id], uvs, part.mesh.tris, a, tint, masks ? { invert: !!part.clip.invert } : null);
   }
 }
 
@@ -1286,6 +1296,7 @@ function refreshProps() {
       el.append(slider({ name: "不透明度", min: 0, max: 1 }, part.opacity ?? 1, (v) => { if (v >= 0.999) delete part.opacity; else part.opacity = v; redraw(); }, () => commit()));
       el.append(row(button("複製", () => { const c = JSON.parse(JSON.stringify(part)); c.id = M.uid("p"); c.name += "_2"; c.z = Math.max(...p.parts.map((x) => x.z)) + 1; c.x += 20; p.parts.push(c); app.sel.partId = c.id; commit(); }),
         button("削除", deletePart), button("元の位置へ", () => { part.x = part.pivot[0]; part.y = part.pivot[1]; part.rot = 0; part.scale = 1; commit(); })));
+      clipProps(el, part);
     }
     if (app.mode === "mesh") {
       el.append(para(`頂点 ${part.mesh.verts.length}（輪郭 ${part.mesh.nOutline}）・三角形 ${part.mesh.tris.length}`));
@@ -1392,6 +1403,20 @@ function syncParamSliders() {
     if (v == null || document.activeElement === r || r.matches(":active")) continue;
     r.value = v; num.textContent = (+v).toFixed(2);
   }
+}
+// クリッピングマスク: この部品を、選んだ部品（マスク）の形の内側（反転なら外側）だけに描く
+function clipProps(el, part) {
+  const p = P(), others = p.parts.filter((x) => x !== part);
+  el.append(h4("クリッピング（マスク）"));
+  el.append(para("この部品を、マスクの部品の形の内側だけに描く（白目の中の黒目、顔の中のほお紅など）。マスクの部品が隠れているときは描かない。"));
+  const masks = M.clipMasks(p, part) || [];
+  for (const m of masks) el.append(row(para(`マスク: ${m.name}`), button("外す", () => { part.clip.masks = part.clip.masks.filter((id) => id !== m.id); commit(); }, "このマスクを外す")));
+  if (masks.length) el.append(field("反転（外側だけに描く）", !!part.clip.invert, (v) => (part.clip.invert = v), { type: "checkbox" }));
+  const cand = others.filter((x) => !masks.includes(x));
+  if (!cand.length) return;
+  if (!cand.some((x) => x.id === app.clipWith)) app.clipWith = cand[0].id;
+  el.append(field("マスクにする部品", app.clipWith, (v) => (app.clipWith = v), { options: cand.map((x) => [x.id, x.name]) }));
+  el.append(row(button("マスクに足す", () => { part.clip ||= { masks: [], invert: false }; if (!part.clip.masks.includes(app.clipWith)) part.clip.masks.push(app.clipWith); commit(); }, "選んだ部品の形で切り抜く（いくつでも足せる。足した形を合わせた内側）")));
 }
 // グルー: この部品と別の部品の継ぎ目の頂点をつなぎ、別々に動いても継ぎ目が開かないようにする
 function glueProps(el, part) {

@@ -93,6 +93,10 @@ export function projectFromExport(ex, getFile) {
       ...(pt.deformer && defId[pt.deformer] ? { deformer: defId[pt.deformer] } : {}),
     });
   }
+  for (const pt of ex.parts) if (pt.clip && pt.clip.masks) {
+    const masks = pt.clip.masks.map((n) => partId[n]).filter(Boolean);
+    if (masks.length) proj.parts.find((x) => x.id === partId[pt.name]).clip = { masks, invert: !!pt.clip.invert };
+  }
   for (const g of ex.glues || []) if (partId[g.partA] && partId[g.partB]) proj.glues.push({ id: uid("g"), name: g.name, a: partId[g.partA], b: partId[g.partB], weight: g.weight ?? 0.5, spread: (g.spread || 0) / S, radius: 10, pairs: g.pairs.map((x) => x.slice()), ...dsc(g) });
   const targetId = (kind, name) => (kind === "part" ? partId[name] : defId[name]);
   for (const sh of ex.shapes || []) {

@@ -62,6 +62,7 @@ Load images → cut parts → layout and draw order → mesh → bones → weigh
   - Between stored values the shapes blend linearly, and several parameters add together.
   - Lattice offsets reach the vertices through bicubic Catmull-Rom interpolation.
   - Evaluation order: lattice → vertex shapes → bone skinning → glue.
+- **Clipping masks**: a part can be drawn only inside the shape of other parts (an iris inside the eye white, blush inside the face), or only outside with invert. Masks follow the posed, deformed shape and its opacity.
 - **Glue**: pairs nearby seam vertices of two parts. After skinning, each pair moves together, keeping its rest offset, so the seam never opens. The weight decides which part leads, and spread eases nearby vertices along.
   - Shapes can also be keyed directly inside an animation.
 - **Animation**:
@@ -129,7 +130,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                       // ch
 | `undo` / `redo` | Undo or redo the last change. Tool calls and on-screen edits share one history |
 | `add_image` | Adds a source image (PNG, WebP, JPEG). A PSD becomes one part per layer |
 | `add_part` | Cuts a part from a source image (polygon, rectangle, or automatic outline) |
-| `update_part` | Changes a part's placement, draw order, visibility, opacity, description or outline |
+| `update_part` | Changes a part's placement, draw order, visibility, opacity, description, outline or clipping masks |
 | `add_bone` | Adds a bone (root, tip, parent) |
 | `update_bone` | Changes a bone's rest pose, parent, name or spring settings |
 | `set_weights` | Sets which bones move a part and by how much (auto, rigid or manual) |

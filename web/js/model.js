@@ -284,6 +284,22 @@ export function applyGlues(project, verts) {
   }
   return verts;
 }
+// ---- クリッピングマスク ----
+// part.clip = { masks: [部品の id], invert }。この部品は、マスクの部品（見えているものだけ、不透明度つき）を重ねた形のアルファを掛けて描く（invert なら 1 − アルファ）
+export function clipMasks(project, part) {
+  if (!part.clip || !part.clip.masks || !part.clip.masks.length) return null;
+  const list = part.clip.masks.map((id) => project.parts.find((x) => x.id === id)).filter((x) => x && x !== part);
+  return list.length ? list : null;
+}
+export function cleanClips(project) {
+  const ids = new Set(project.parts.map((x) => x.id));
+  for (const p of project.parts) {
+    if (!p.clip) continue;
+    p.clip.masks = (p.clip.masks || []).filter((id) => ids.has(id) && id !== p.id);
+    if (!p.clip.masks.length) delete p.clip;
+  }
+}
+
 // 全部の部品の今の頂点（格子 → 頂点の形 → スキニング → グルー）
 export function posedVerts(project, S, values, anim) {
   const verts = {};

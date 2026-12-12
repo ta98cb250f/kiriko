@@ -1,5 +1,5 @@
 // 検査用の見本のプロジェクト: 縞模様の PNG（node で作る）から胴・腕・脚の部品、骨、アニメを組み立てる。
-// 骨のキー・緩急・格子と形・アニメの中の変形・不透明度・描く順・揺れ物・グルーをすべて使う。
+// 骨のキー・緩急・格子と形・アニメの中の変形・不透明度・描く順・揺れ物・グルー・クリッピングマスクをすべて使う。
 import { deflateSync } from "node:zlib";
 import * as M from "../web/js/model.js";
 
@@ -61,5 +61,9 @@ export function sampleProject() {
   M.setPartKey(c, arm.id, "z", 0.6, -100);
   // グルー: 胴の下の縁と脚の上の縁（揺れ物の脚が離れても継ぎ目が開かない）
   M.newGlue(p, torso, leg, { radius: 12, weight: 0.3 });
+  // クリッピングマスク: 脚の絵を横にした「帯」を胴に重ね、胴の形の内側だけに描く
+  const band = M.makePart(p, im, rect(RECTS.leg), "帯"); p.parts.push(band);
+  Object.assign(band, { x: 150, y: 130, rot: Math.PI / 2 + 0.3 }); band.pivot = [240, 150];
+  band.bones = ["root"]; M.autoWeights(p, band); band.clip = { masks: [torso.id], invert: false };
   return p;
 }
