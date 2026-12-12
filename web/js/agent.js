@@ -61,11 +61,14 @@ export function installAgentTools(ctx) {
       parts: p.parts.map(partInfo),
       bones: M.bonesSorted(p).map(boneInfo),
       params: p.params.map((q) => ({ id: q.id, name: q.name, min: q.min, max: q.max, default: q.def, shapes: p.shapes.filter((s) => s.param === q.id).map((s) => ({ value: s.value, target: s.target })) })),
+      glues: (p.glues || []).map(glueInfo),
       deformers: p.deformers.map((d) => ({ id: d.id, name: d.name, x: r2(d.x), y: r2(d.y), width: r2(d.w), height: r2(d.h), cols: d.cols, rows: d.rows, parts: p.parts.filter((q) => q.deformer === d.id).map((q) => q.id) })),
       clips: p.clips.map((c) => ({ id: c.id, name: c.name, length: c.length, loop: !!c.loop, interp: c.interp, keys: keyCount(c) })),
       undo: app.undo.length, redo: app.redo.length,
     };
   };
+  const glueInfo = (g) => ({ id: g.id, name: g.name, a: g.a, b: g.b, a_name: nameOf(P().parts, g.a), b_name: nameOf(P().parts, g.b), weight: g.weight, radius: g.radius, spread: g.spread || 0, pairs: g.pairs.length, description: g.description || "" });
+  const glue = (ref) => find(P().glues || [], ref, "グルー");
   const withoutImages = (p) => ({ ...p, images: p.images.map((i) => ({ ...i, src: `（${i.src.length} 文字の data URL。include_images で含める）` })) });
 
   // ---- 画像の取り込み ----
@@ -172,7 +175,7 @@ export function installAgentTools(ctx) {
       if (o.outline || o.mesh_step != null || o.x != null || o.y != null || o.rot != null || o.scale != null || o.pivot) {
         const old = q.mesh.verts.map((v) => v.slice());
         if (o.outline) q.outline = o.outline.map((p) => [r2(p[0]), r2(p[1])]);
-        if (o.outline || o.mesh_step != null) { M.remesh(q, o.mesh_step ?? P().settings.meshStep); M.syncWeights(P(), q, old); M.syncPartShapes(P(), q, old); }
+        if (o.outline || o.mesh_step != null) { M.remesh(q, o.mesh_step ?? P().settings.meshStep); M.syncWeights(P(), q, old); M.syncPartShapes(P(), q, old); M.syncGlues(P(), q); }
         else if (q.weightMode === "auto") M.autoWeights(P(), q);
       }
       return after(partInfo(q));
@@ -258,6 +261,31 @@ export function installAgentTools(ctx) {
       else for (const [k, o] of Object.entries(offsets || {})) { const i = +k; if (!(i >= 0 && i < n)) throw new Error(`番号 ${k} は 0〜${n - 1}`); s.offsets[i] = [o[0], o[1]]; }
       return after({ id: s.id, param: q.id, value: s.value, target: s.target, points: n });
     }, { title: "形を作る", required: ["param", "value", "target_kind", "target"] });
+
+  tool("add_glue", "グルー: 2つの部品の継ぎ目の頂点を組にしてつなぎ、別々に動いても（骨・格子・形）継ぎ目が開かないようにする。スキニングの後に、組ごとに休みの位置関係を保ったまま weight の割合で寄せる。pairs を省くと、休みの姿勢で radius px 以内の近い頂点どうしを1対1で組にする。",
+    { a: { type: "string", description: "部品 A（id か名前）" }, b: { type: "string", description: "部品 B" }, radius: { type: "number", description: "組にする距離 px（既定 メッシュの間隔の半分）" },
+      weight: { type: "number", minimum: 0, maximum: 1, description: "合わせる先。0 なら B が A に付いていき、1 なら A が B に、0.5（既定）なら半分ずつ" },
+      spread: { type: "number", minimum: 0, description: "組の頂点の動きを、同じ部品のまわりの頂点へ弱めて配る距離 px（既定 radius の2倍。0 なら組の頂点だけ動く）" },
+      pairs: { type: "array", items: { type: "array", items: { type: "integer" }, minItems: 2, maxItems: 2 }, description: "[A の頂点の番号, B の頂点の番号] を直接指定（get_mesh で番号を見る）" }, name: { type: "string" }, description: { type: "string" } },
+    async ({ a, b, radius, weight, spread, pairs, name, description } = {}) => {
+      const A = part(a), B = part(b);
+      if (pairs) for (const [i, j] of pairs) if (!(i >= 0 && i < A.mesh.verts.length && j >= 0 && j < B.mesh.verts.length)) throw new Error(`組 [${i}, ${j}] の番号が頂点の数を超えています`);
+      const g = M.newGlue(P(), A, B, { radius, weight, spread, pairs: pairs && pairs.map((x) => [x[0], x[1]]), name });
+      if (description) g.description = description;
+      if (!g.pairs.length) { P().glues = P().glues.filter((x) => x !== g); throw new Error(`半径 ${g.radius}px の中に組になる頂点がありません。radius を大きくしてください`); }
+      return after(glueInfo(g));
+    }, { title: "グルーでつなぐ", required: ["a", "b"] });
+  tool("update_glue", "グルーの合わせる先（weight）・半径・まわりへ広げる距離（spread）・名前・説明を変える。radius を変えると組を作り直す。",
+    { glue: { type: "string", description: "グルーの id か名前" }, weight: { type: "number", minimum: 0, maximum: 1 }, radius: { type: "number" }, spread: { type: "number", minimum: 0 }, name: { type: "string" }, description: { type: "string" } },
+    async ({ glue: ref, weight, radius, spread, name, description } = {}) => {
+      const g = glue(ref);
+      if (spread != null) g.spread = Math.max(0, spread);
+      if (weight != null) g.weight = Math.max(0, Math.min(1, weight));
+      if (name != null) g.name = name;
+      if (description != null) { if (description.trim()) g.description = description.trim(); else delete g.description; }
+      if (radius != null) { g.radius = Math.max(1, radius); g.pairs = M.gluePairs(P(), part(g.a), part(g.b), g.radius); }
+      return after(glueInfo(g));
+    }, { title: "グルーを変える", required: ["glue"] });
 
   tool("pull_points", "部品の格子の点（格子が無ければ頂点）を、まとめて・やわらかく引っ張る（画面の変形の点のドラッグと同じ）。points（番号）か rect（休みの姿勢の世界座標の四角 [x0,y0,x1,y1]）で選び、選んだ点は [dx,dy] だけ、まわりの点は選んだ点までの距離が radius px より近いほど強く（cos で弱まる）動く。radius 0 なら選んだ点だけ。param と value を渡すとパラメータの形に、clip と time を渡すとアニメのその時刻の変形のキーに足す。",
     { part: { type: "string" }, points: { type: "array", items: { type: "integer" } }, rect: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 },
@@ -366,8 +394,8 @@ export function installAgentTools(ctx) {
     }, { title: "姿勢を読む", annotations: RO });
 
   // ================= 消す・画面 =================
-  tool("delete_item", "部品・骨・画像・パラメータ・格子・アニメを消す（関係するキー・形・ウェイトも消す。undo で戻せる）。",
-    { kind: { type: "string", enum: ["part", "bone", "image", "param", "deformer", "clip"] }, id: { type: "string", description: "id か名前" } },
+  tool("delete_item", "部品・骨・画像・パラメータ・格子・グルー・アニメを消す（関係するキー・形・ウェイト・グルーも消す。undo で戻せる）。",
+    { kind: { type: "string", enum: ["part", "bone", "image", "param", "deformer", "glue", "clip"] }, id: { type: "string", description: "id か名前" } },
     async ({ kind, id } = {}) => {
       const p = P();
       if (kind === "part") {
@@ -388,7 +416,8 @@ export function installAgentTools(ctx) {
         for (const q of p.parts) if (q.deformer === d.id) delete q.deformer;
         p.shapes = p.shapes.filter((s) => !(s.target.kind === "deformer" && s.target.id === d.id));
         for (const c of p.clips) if (c.deforms) delete c.deforms["deformer:" + d.id];
-      } else if (kind === "clip") { const c = clip(id); p.clips = p.clips.filter((x) => x !== c); }
+      } else if (kind === "glue") { const g = glue(id); p.glues = p.glues.filter((x) => x !== g); }
+      else if (kind === "clip") { const c = clip(id); p.clips = p.clips.filter((x) => x !== c); }
       else throw new Error("kind が違います");
       return after(summary());
     }, { title: "消す", required: ["kind", "id"] });

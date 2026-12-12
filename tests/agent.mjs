@@ -115,6 +115,24 @@ try {
     for (const p of fr.parts) assert.ok(files.has(p.image), p.image);
   });
 
+  await check("道具: add_glue で継ぎ目をつなぎ、update_glue・delete_item で変えて消せる。書き出しと再生の見本にも入る", async () => {
+    const g = await call("add_glue", { a: "胴", b: "脚", radius: 12, weight: 0.3 });
+    assert.ok(g.pairs >= 1 && g.a_name === "胴" && g.b_name === "脚", JSON.stringify(g));
+    const u = await call("update_glue", { glue: g.id, weight: 0.8, description: "腰の継ぎ目" });
+    assert.equal(u.weight, 0.8);
+    assert.equal((await call("get_project_summary")).glues.length, 1);
+    const j = await call("get_export_json", { fps: 12 });
+    assert.equal(j.glues.length, 1); assert.equal(j.glues[0].partA, "胴"); assert.equal(j.glues[0].description, "腰の継ぎ目");
+    const pl = new RigPlayer(j), fr = pl.frame("run", 0.3), A = fr.parts.find((x) => x.name === "胴"), B = fr.parts.find((x) => x.name === "脚");
+    const RA = j.parts.find((x) => x.name === "胴").vertices, RB = j.parts.find((x) => x.name === "脚").vertices;
+    for (const [i, k] of j.glues[0].pairs) assert.ok(Math.hypot(B.verts[k][0] - A.verts[i][0] - (RB[k][0] - RA[i][0]), B.verts[k][1] - A.verts[i][1] - (RB[k][1] - RA[i][1])) < 1e-6, "継ぎ目が開かない");
+    await assert.rejects(() => call("add_glue", { a: "胴", b: "腕", radius: 1 }), /組になる頂点がありません/);
+    await call("delete_item", { kind: "glue", id: g.id });
+    assert.equal((await call("get_project_summary")).glues.length, 0);
+    await call("undo");
+    assert.equal((await call("get_project_summary")).glues.length, 1);
+  });
+
   await check("道具: get_help で案内、copy_keys でその時刻の全部のキーを別の時刻へ", async () => {
     const list = await call("get_help");
     assert.ok(list.topics.length >= 10 && list.topics.some((t) => t.id === "anim"));
@@ -200,6 +218,23 @@ try {
     await pp.tap('#modes button[data-mode="layout"]'); await pp.waitForTimeout(200);
     assert.equal(await pp.evaluate(() => window.__app.mode), "layout");
     assert.ok((await pp.textContent("#left")).includes(part.name), "一覧に部品");
+    assert.deepEqual(perrs, []);
+  });
+  await check("スマートフォン: メッシュの画面でグルーを指で作って外せる", async () => {
+    await pp.evaluate(() => window.web2dRig.call("add_part", { outline: [[220, 40], [260, 40], [260, 260], [220, 260]], name: "脚" }));
+    await pp.evaluate(() => window.web2dRig.call("update_part", { part: "脚", x: 150, y: 220, pivot: [240, 40] }));
+    await pp.tap('#modes button[data-mode="mesh"]'); await pp.waitForTimeout(200);
+    await pp.evaluate(() => window.web2dRig.call("set_view", { select: { part: "脚" } }));
+    await pp.waitForTimeout(200);
+    const props = pp.locator("#props");
+    await props.getByRole("button", { name: "近い頂点をつなぐ" }).scrollIntoViewIfNeeded();
+    await props.getByRole("button", { name: "近い頂点をつなぐ" }).tap(); await pp.waitForTimeout(200);
+    let g = (await pp.evaluate(() => window.web2dRig.call("get_project_summary"))).glues;
+    assert.equal(g.length, 1, "グルーができる"); assert.ok(g[0].pairs >= 1);
+    assert.ok((await props.textContent()).includes(`${g[0].pairs} 組`));
+    await props.getByRole("button", { name: "外す" }).tap(); await pp.waitForTimeout(200);
+    g = (await pp.evaluate(() => window.web2dRig.call("get_project_summary"))).glues;
+    assert.equal(g.length, 0, "外せる");
     assert.deepEqual(perrs, []);
   });
   await phone.close();

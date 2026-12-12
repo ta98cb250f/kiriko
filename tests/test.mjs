@@ -141,7 +141,7 @@ for (const file of EXTRA_PROJECTS) {
         const v1 = M.paramValues(p, clip, t), v2 = M.paramValues(q, qc, t);
         for (const part of p.parts) {
           const qp = byName(q.parts, part.name);
-          dd(M.skinnedVerts(p, part, S1, v1, { clip, t }), M.skinnedVerts(q, qp, S2, v2, { clip: qc, t }));
+          dd(M.posedVerts(p, S1, v1, { clip, t })[part.id], M.posedVerts(q, S2, v2, { clip: qc, t })[qp.id]);
           assert.equal(M.clipPartState(p, clip, t)[part.id].visible, M.clipPartState(q, qc, t)[qp.id].visible);
         }
         // 描画順も同じ
@@ -267,7 +267,7 @@ function playerMatches(p, S, label) {
     for (const part of want) {
       const got = fr.parts.find((x) => x.image === tex[part.id].path);
       assert.ok(Math.abs(got.opacity - st[part.id].opacity) < 1e-3, `${label} 不透明度`);
-      const V = M.skinnedVerts(p, part, Sk, vals, { clip, t });
+      const V = M.posedVerts(p, Sk, vals, { clip, t })[part.id];
       V.forEach((v, k) => (maxd = Math.max(maxd, Math.hypot(v[0] * S - got.verts[k][0], v[1] * S - got.verts[k][1]))));
     }
   }
@@ -379,3 +379,59 @@ for (const together of [false, true]) {
   assert.deepEqual(M.pointsInRect(pts, [35, -1], [5, 1]), [1, 2]);
 }
 console.log("ok");
+// グルー: 休みでは変わらず、動くと組の2点が休みの位置関係のまま動く。weight 0 は B が A に付いていく。書き出しの再生でも同じ
+{
+  const p = M.newProject(); const im = { id: "i1", name: "x", src: "", w: 300, h: 300 }; p.images.push(im);
+  const a = M.makePart(p, im, [[0, 0], [100, 0], [100, 100], [0, 100]], "upper"); p.parts.push(a);
+  const b = M.makePart(p, im, [[0, 100], [100, 100], [100, 200], [0, 200]], "lower"); p.parts.push(b);
+  p.bones.push({ id: "r", name: "root", parent: null, x: 50, y: 0, rot: Math.PI / 2, length: 100 });
+  p.bones.push({ id: "k", name: "knee", parent: "r", x: 50, y: 100, rot: Math.PI / 2, length: 100 });
+  a.weights = { r: a.mesh.verts.map(() => 1) }; a.weightMode = "manual";
+  b.weights = { k: b.mesh.verts.map(() => 1) }; b.weightMode = "manual";
+  const g = M.newGlue(p, a, b, { radius: 6, spread: 0 });
+  assert.ok(g.pairs.length >= 2, "継ぎ目の組ができる");
+  const rest = M.posedVerts(p, M.skinMatrices(p, {}).S);
+  const RA = M.restVerts(a), RB = M.restVerts(b);
+  rest[a.id].forEach((v, i) => assert.ok(Math.hypot(v[0] - RA[i][0], v[1] - RA[i][1]) < 1e-9, "休みでは変わらない"));
+  const pose = { k: { rot: 0.6, x: 30 } }, S = M.skinMatrices(p, pose).S;
+  const plain = { [a.id]: M.skinnedVerts(p, a, S), [b.id]: M.skinnedVerts(p, b, S) };
+  for (const w of [0, 0.5, 1]) {
+    g.weight = w;
+    const V = M.posedVerts(p, S);
+    for (const [i, j] of g.pairs) {
+      const d = [V[b.id][j][0] - V[a.id][i][0], V[b.id][j][1] - V[a.id][i][1]], r = [RB[j][0] - RA[i][0], RB[j][1] - RA[i][1]];
+      assert.ok(Math.hypot(d[0] - r[0], d[1] - r[1]) < 1e-9, "組の2点は休みの位置関係");
+      const q = (1 - w) * plain[a.id][i][0] + w * plain[b.id][j][0];
+      assert.ok(Math.abs(V[a.id][i][0] + w * r[0] - q) < 1e-9, "q = (1−w)A + wB");
+    }
+    if (w === 0) for (const [i] of g.pairs) assert.ok(Math.hypot(V[a.id][i][0] - plain[a.id][i][0], V[a.id][i][1] - plain[a.id][i][1]) < 1e-9, "weight 0 なら A は動かない");
+  }
+  // 組にない頂点は変わらない
+  const V = M.posedVerts(p, S), inA = new Set(g.pairs.map((x) => x[0]));
+  plain[a.id].forEach((v, i) => { if (!inA.has(i)) assert.deepEqual(V[a.id][i], v); });
+  // spread: 近い頂点ほど組の頂点に近い動き、spread より遠い頂点は変わらない
+  g.spread = 40; g.weight = 0.5;
+  const Vs = M.posedVerts(p, S), mv = (k) => Math.hypot(Vs[a.id][k][0] - plain[a.id][k][0], Vs[a.id][k][1] - plain[a.id][k][1]);
+  const near = RA.map((r, k) => [k, Math.min(...g.pairs.map(([i]) => Math.hypot(r[0] - RA[i][0], r[1] - RA[i][1])))]).filter(([k]) => !inA.has(k));
+  const far = near.filter(([, d]) => d >= 40), mid = near.filter(([, d]) => d > 0 && d < 40);
+  assert.ok(far.length && mid.length);
+  for (const [k] of far) assert.ok(mv(k) < 1e-9, "spread より遠い頂点は動かない");
+  assert.ok(mid.some(([k]) => mv(k) > 0.5), "近い頂点は動く");
+  const restS = M.posedVerts(p, M.skinMatrices(p, {}).S);
+  restS[a.id].forEach((v, i) => assert.ok(Math.hypot(v[0] - RA[i][0], v[1] - RA[i][1]) < 1e-9, "spread があっても休みでは変わらない"));
+  // 書き出し → 再生の見本・組み立て直しでも同じ
+  const c = M.newClip("bend"); p.clips.push(c); M.setKey(c, "k", "rot", 0, 0); M.setKey(c, "k", "rot", 0.5, 0.8); M.setKey(c, "k", "x", 0.5, 20);
+  const tex = {};
+  for (const part of p.parts) { const bb = M.bboxOf(part.mesh.verts); tex[part.id] = { path: `parts/${part.name}.png`, origin: [Math.floor(bb.minX) - 2, Math.floor(bb.minY) - 2], w: Math.ceil(bb.w) + 4, h: Math.ceil(bb.h) + 4 }; }
+  const js = JSON.parse(JSON.stringify(exportJson(p, tex, { scale: 0.5, fps: 30 })));
+  assert.equal(js.glues.length, 1); assert.ok(js.fields["glues[]"] && js.algorithm.steps.some((x) => x.startsWith("10b.")) && js.glues[0].summary);
+  const pl = new RigPlayer(js), fr = pl.frame("bend", 0.5), Sk = M.skinMatrices(p, M.clipPose(p, c, 0.5)).S, W = M.posedVerts(p, Sk, M.paramValues(p, c, 0.5), { clip: c, t: 0.5 });
+  let md = 0;
+  for (const part of p.parts) { const got = fr.parts.find((x) => x.name === part.name); W[part.id].forEach((v, k) => (md = Math.max(md, Math.hypot(v[0] * 0.5 - got.verts[k][0], v[1] * 0.5 - got.verts[k][1])))); }
+  assert.ok(md < 0.01, `再生の見本とのずれ ${md}`);
+  const q = projectFromExport(js, () => new Uint8Array([137, 80, 78, 71]));
+  assert.equal(q.glues.length, 1); assert.deepEqual(q.glues[0].pairs, g.pairs);
+  // 部品を消すとグルーも消える
+  p.parts = p.parts.filter((x) => x !== b); M.cleanGlues(p); assert.equal(p.glues.length, 0);
+}
+console.log("glue ok");

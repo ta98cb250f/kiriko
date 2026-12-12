@@ -55,6 +55,7 @@ function restore(s) {
 }
 let lastSnap = null;
 function commit() {
+  M.cleanGlues(P());
   const s = snapshot();
   if (s === lastSnap) return;
   if (lastSnap !== null) { app.undo.push(lastSnap); if (app.undo.length > 200) app.undo.shift(); }
@@ -97,8 +98,7 @@ function currentValues(t = app.time) {
 function currentAnim() { return usePose() && curClip() ? { clip: curClip(), t: app.time } : null; }
 function computeFrame(pose) {
   const { W, S } = M.skinMatrices(P(), pose);
-  const verts = {}, values = currentValues(), anim = currentAnim();
-  for (const part of P().parts) verts[part.id] = M.skinnedVerts(P(), part, S, values, anim);
+  const values = currentValues(), anim = currentAnim(), verts = M.posedVerts(P(), S, values, anim);
   const states = usePose() ? M.clipPartState(P(), curClip(), app.time) : M.clipPartState(P(), null, 0);
   return { W, S, verts, states, values, anim };
 }
@@ -129,8 +129,7 @@ function drawParts(frame, alpha = 1, tint = null, highlight = null, rr = R) {
 // ---------- アニメを画像のコマにする（スプライトシート・連番・動画） ----------
 function frameAt(clip, t) {
   const p = P(), { W, S } = M.skinMatrices(p, M.clipPose(p, clip, t));
-  const values = M.paramValues(p, clip, t), anim = { clip, t }, verts = {};
-  for (const part of p.parts) verts[part.id] = M.skinnedVerts(p, part, S, values, anim);
+  const values = M.paramValues(p, clip, t), anim = { clip, t }, verts = M.posedVerts(p, S, values, anim);
   return { W, S, verts, states: M.clipPartState(p, clip, t), values, anim };
 }
 // 全部のコマが入る大きさの枠で、fps ごとにコマを描く。origin はコマの中の世界の原点 (0,0) の位置
@@ -219,7 +218,7 @@ function render() {
       const { S } = M.skinMatrices(P(), M.clipPose(P(), curClip(), t));
       const f = { verts: {}, states: M.clipPartState(P(), curClip(), t) };
       const vals = M.paramValues(P(), curClip(), t);
-      for (const part of P().parts) f.verts[part.id] = M.skinnedVerts(P(), part, S, vals, { clip: curClip(), t });
+      f.verts = M.posedVerts(P(), S, vals, { clip: curClip(), t });
       drawParts(f, 0.3, col);
     }
   }
@@ -231,7 +230,7 @@ function render() {
   og.beginPath(); og.moveTo(o[0] - 12, o[1]); og.lineTo(o[0] + 12, o[1]); og.moveTo(o[0], o[1] - 12); og.lineTo(o[0], o[1] + 12); og.stroke();
   const part = selPart();
   if (app.mode === "layout" && part) drawPartBox(frame, part);
-  if (app.mode === "mesh" && part) drawMesh(frame.verts[part.id], part, true);
+  if (app.mode === "mesh" && part) { drawMesh(frame.verts[part.id], part, true); drawGlues(frame, part); }
   if (app.mode === "weight" && part) drawWeights(frame.verts[part.id], part);
   if (app.mode === "deform") drawDeform(frame);
   if (app.mode === "anim" && app.mod.deform) drawAnimDeform(frame);
@@ -583,7 +582,7 @@ function downSource(p, e) {
     const i = nearPoint(p, part.outline);
     if (i >= 0 && app.poly.length === 0) {
       app.sel.outlineVert = i;
-      drag = { move: (q) => { part.outline[i] = [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]; }, up: () => { const old = part.mesh.verts.map((v) => v.slice()); M.remesh(part, P().settings.meshStep); M.syncWeights(P(), part, old); M.syncPartShapes(P(), part, old); } };
+      drag = { move: (q) => { part.outline[i] = [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]; }, up: () => { const old = part.mesh.verts.map((v) => v.slice()); M.remesh(part, P().settings.meshStep); M.syncWeights(P(), part, old); M.syncPartShapes(P(), part, old); M.syncGlues(P(), part); } };
       return;
     }
   }
@@ -663,7 +662,7 @@ function addMeshVertex(p) {
   if (!pointInPoly(u, part.mesh.verts.slice(0, part.mesh.nOutline))) { flash("頂点は輪郭の中に足してください"); return; }
   const old = part.mesh.verts.map((v) => v.slice());
   part.mesh.verts.push([Math.round(u[0] * 10) / 10, Math.round(u[1] * 10) / 10]);
-  M.retriangulate(part); M.syncWeights(P(), part, old); M.syncPartShapes(P(), part, old);
+  M.retriangulate(part); M.syncWeights(P(), part, old); M.syncPartShapes(P(), part, old); M.syncGlues(P(), part);
   app.sel.vert = part.mesh.verts.length - 1;
   commit();
 }
@@ -679,6 +678,7 @@ function deleteMeshVertex() {
   for (const c of P().clips) for (const k of (c.deforms || {})["part:" + part.id] || []) k.v.splice(i, 1);
   M.retriangulate(part);
   if (part.weightMode === "auto") M.autoWeights(P(), part);
+  M.syncGlues(P(), part);
   void old;
   app.sel.vert = -1; commit();
 }
@@ -1291,8 +1291,9 @@ function refreshProps() {
       el.append(para(`頂点 ${part.mesh.verts.length}（輪郭 ${part.mesh.nOutline}）・三角形 ${part.mesh.tris.length}`));
       let step = p.settings.meshStep;
       el.append(field("間隔 (px)", step, (v) => (step = p.settings.meshStep = Math.max(6, v || 40)), { type: "number", step: 2 }));
-      el.append(row(button("作り直す", () => { const old = part.mesh.verts.map((v) => v.slice()); M.remesh(part, p.settings.meshStep); M.syncWeights(p, part, old); M.syncPartShapes(p, part, old); commit(); }, "輪郭からメッシュを作り直す"),
+      el.append(row(button("作り直す", () => { const old = part.mesh.verts.map((v) => v.slice()); M.remesh(part, p.settings.meshStep); M.syncWeights(p, part, old); M.syncPartShapes(p, part, old); M.syncGlues(p, part); commit(); }, "輪郭からメッシュを作り直す"),
         button("頂点を消す", deleteMeshVertex)));
+      glueProps(el, part);
     }
     if (app.mode === "weight") {
       el.append(h4("この部品を動かす骨"));
@@ -1390,6 +1391,41 @@ function syncParamSliders() {
     const r = l.querySelector("input"), num = l.querySelector(".mono"), v = vals[l.dataset.param];
     if (v == null || document.activeElement === r || r.matches(":active")) continue;
     r.value = v; num.textContent = (+v).toFixed(2);
+  }
+}
+// グルー: この部品と別の部品の継ぎ目の頂点をつなぎ、別々に動いても継ぎ目が開かないようにする
+function glueProps(el, part) {
+  const p = P(), others = p.parts.filter((x) => x !== part);
+  el.append(h4("グルー（継ぎ目をつなぐ）"));
+  el.append(para("近い頂点どうしを組にして、動いても休みのときの位置関係のまま一緒に動かす。組は緑の線。"));
+  for (const g of (p.glues || []).filter((x) => x.a === part.id || x.b === part.id)) {
+    const a = p.parts.find((x) => x.id === g.a), b = p.parts.find((x) => x.id === g.b);
+    el.append(para(`「${a.name}」と「${b.name}」: ${g.pairs.length} 組`));
+    el.append(slider({ name: `合わせる先 ${a.name}→${b.name}`, min: 0, max: 1 }, g.weight, (v) => { g.weight = Math.round(v * 100) / 100; redraw(); }, () => commit()));
+    el.append(field("まわりへ広げる (px)", g.spread || 0, (v) => (g.spread = Math.max(0, v || 0)), { type: "number", step: 1 }));
+    el.append(row(field("半径 (px)", g.radius, (v) => { g.radius = Math.max(1, v || g.radius); g.pairs = M.gluePairs(p, a, b, g.radius); }, { type: "number", step: 1 }),
+      button("外す", () => { p.glues = p.glues.filter((x) => x !== g); commit(); }, "このグルーを消す")));
+  }
+  if (!others.length) return;
+  if (!others.some((x) => x.id === app.glueWith)) app.glueWith = others[0].id;
+  if (app.glueRadius == null) app.glueRadius = Math.max(4, Math.round((p.settings.meshStep || 40) / 2));
+  const sel = field("相手の部品", app.glueWith, (v) => (app.glueWith = v), { options: others.map((x) => [x.id, x.name]) });
+  const rad = field("半径 (px)", app.glueRadius, (v) => (app.glueRadius = Math.max(1, v || 1)), { type: "number", step: 1 });
+  el.append(sel, rad, row(button("近い頂点をつなぐ", () => {
+    const other = p.parts.find((x) => x.id === app.glueWith); if (!other) return;
+    const g = M.newGlue(p, part, other, { radius: app.glueRadius });
+    if (!g.pairs.length) { p.glues = p.glues.filter((x) => x !== g); flash("半径の中に相手の頂点がありません。半径を大きくしてください"); return; }
+    flash(`${g.pairs.length} 組の頂点をつなぎました`); commit();
+  }, "半径の中で近い頂点どうしを1対1で組にする")));
+}
+function drawGlues(frame, part) {
+  og.lineWidth = 2; og.strokeStyle = "#3f6"; og.fillStyle = "#3f6";
+  for (const g of P().glues || []) {
+    if (g.a !== part.id && g.b !== part.id) continue;
+    const A = frame.verts[g.a], B = frame.verts[g.b]; if (!A || !B) continue;
+    og.beginPath();
+    for (const [i, j] of g.pairs) { const s = toScreen(A[i]), t = toScreen(B[j]); og.moveTo(...s); og.lineTo(...t); og.moveTo(t[0] + 4, t[1]); og.arc(t[0], t[1], 4, 0, 7); }
+    og.stroke();
   }
 }
 function slider(q, value, oninput, onchange) {
