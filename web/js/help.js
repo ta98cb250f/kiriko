@@ -1,7 +1,7 @@
 // 使い方の案内（画像つき）。画面の「?」ボタンから開く。DOM に依存しない（写真を撮るスクリプト tests/help_shots.mjs も読む）。
 // 各項目: id, title, image（web/help/<id>.jpg）, lead（ひとこと）, steps（写真の番号の印と同じ順）, tips（補足）
-// shot: 写真の撮り方（marks の dir: [±1, ±1] は点の印の番号を置く向き）。setup はツールの道具（window.web2dRig.call）で状態を作る。marks は番号の印を付ける所
-//   { sel: CSS セレクタ } その要素を枠で囲む / { world: [x, y] } などキャラの上の点を輪で囲む（partCenter・partPivot・partVertex・boneTip・boneRoot）
+// shot: 写真の撮り方（tests/help_shots.mjs）。部品・骨・パラメータ・アニメは名前で指す。setup はツールの道具 [名前, 入力] で写す前に状態を作る。focus は [部品, 倍率] で拡大。marks の dir: [±1, ±1] は点の印の番号を置く向き。marks は番号の印を付ける所
+//   { sel: CSS セレクタ } その要素を枠で囲む / { world: [x, y] } などキャラの上の点を輪で囲む（partCenter・partPivot・partVertex・partOutline・boneTip・boneRoot・empty）。{ partRow: 部品 } は一覧の行を囲む
 
 export const HELP_TOPICS = [
   {
@@ -16,7 +16,7 @@ export const HELP_TOPICS = [
       "タイムライン: アニメの時刻とキー。再生もここで。",
     ],
     tips: ["作業はこのブラウザに自動で保存されます。別の端末へは「保存」の .json で持ち運びます。", "画像はどこにも送られません（ブラウザの中で読むだけ）。", "各所の「?」から、その場所の案内が開きます。"],
-    shot: { mode: "layout", select: { part: 1 }, marks: [{ sel: "#fileBar" }, { sel: "#modes" }, { sel: "#viewport" }, { sel: "#left" }, { sel: "#right" }, { sel: "#timeline" }] },
+    shot: { mode: "layout", select: { part: "胴" }, marks: [{ sel: "#fileBar" }, { sel: "#modes" }, { sel: "#viewport" }, { sel: "#left" }, { sel: "#right" }, { sel: "#timeline" }] },
   },
   {
     id: "source", title: "素材：絵を部品に切り出す",
@@ -27,7 +27,7 @@ export const HELP_TOPICS = [
       "切り出した部品は輪郭が水色で出ます。輪郭の点はドラッグで直せます。",
     ],
     tips: ["緑 (#00FF00) の背景の絵は緑を抜いて読みます（透過画像はそのまま）。", "隠れる所（関節の奥など）まで描いた部品にすると、動かしたときに隙間が出ません。"],
-    shot: { mode: "source", marks: [{ sel: "#btnAddImageTop" }, { sel: "#props .row" }, { world: [150, 40] }] },
+    shot: { mode: "source", select: { part: "手前の腕" }, focus: ["手前の腕", 1.8], marks: [{ sel: "#btnAddImageTop" }, { sel: "#props .row" }, { partOutline: ["手前の腕", 0] }] },
   },
   {
     id: "layout", title: "配置：部品を組み立てる",
@@ -39,7 +39,7 @@ export const HELP_TOPICS = [
       "設定で名前・位置・不透明度・説明を変えられます。",
     ],
     tips: ["白い十字はキャラクター全体の原点（0, 0）です。書き出しの座標はここが基準です。"],
-    shot: { mode: "layout", select: { part: 1 }, marks: [{ partCenter: 1 }, { partPivot: 1 }, { sel: "#partList li:nth-child(2)" }, { sel: "#right" }] },
+    shot: { mode: "layout", select: { part: "手前の腕" }, focus: ["胴", 1.6], marks: [{ partOutline: ["手前の腕", 2], dir: [1, -1] }, { partPivot: "手前の腕", dir: [-1, 0] }, { partRow: "手前の腕" }, { sel: "#right" }] },
   },
   {
     id: "mesh", title: "メッシュ：曲がる細かさを決める",
@@ -50,7 +50,7 @@ export const HELP_TOPICS = [
       "設定の「作り直す」で、間隔を決めて自動で作り直せます。",
     ],
     tips: ["頂点が多すぎると重くなります。曲がらない所は少なめで十分です。"],
-    shot: { mode: "mesh", select: { part: 1 }, marks: [{ partVertex: [1, 3], dir: [1, 1] }, { sel: "#modbar button:nth-child(3)" }, { sel: "#right" }] },
+    shot: { mode: "mesh", select: { part: "手前の脚" }, focus: ["手前の脚", 1.5], marks: [{ partVertex: ["手前の脚", 3], dir: [1, 1] }, { sel: "#modbar button:nth-child(3)" }, { sel: "#right" }] },
   },
   {
     id: "bone", title: "ボーン：骨を入れる",
@@ -62,7 +62,7 @@ export const HELP_TOPICS = [
       "設定の「揺れ物（ばね）」を入れた骨は、アニメで遅れて揺れます（髪・布・裾に）。",
     ],
     tips: ["骨は関節の位置に、根元を親の側に置きます（肩 → ひじ → 手首）。"],
-    shot: { mode: "bone", select: { bone: 1 }, marks: [{ world: [300, 200], dir: [1, 1] }, { boneTip: 1, dir: [-1, 1] }, { sel: "#boneList" }, { sel: "#right" }] },
+    shot: { mode: "bone", select: { bone: "手前の上腕" }, focus: ["胴", 1.4], marks: [{ empty: [1.35, 0.55], dir: [1, 1] }, { boneTip: "手前の上腕", dir: [1, -1] }, { sel: "#boneList" }, { sel: "#right" }] },
   },
   {
     id: "weight", title: "ウェイト：どの骨に付いて動くか",
@@ -73,7 +73,7 @@ export const HELP_TOPICS = [
       "設定の「自動ウェイト」で、骨との距離から付け直します。「選んだ骨だけに付ける」で固い部品に。",
     ],
     tips: ["関節のまわりは 2 本の骨に半分ずつ付けると、なめらかに曲がります。"],
-    shot: { mode: "weight", select: { part: 1, bone: 1 }, marks: [{ partCenter: 1, dir: [-1, 1] }, { sel: "#modbar button:nth-child(3)" }, { sel: "#right" }] },
+    shot: { mode: "weight", select: { part: "手前の脚", bone: "手前のすね" }, focus: ["手前の脚", 1.5], marks: [{ boneRoot: "手前のすね", dir: [1, 1] }, { sel: "#modbar button:nth-child(3)" }, { sel: "#right" }] },
   },
   {
     id: "deform", title: "変形：形のバリエーション",
@@ -84,7 +84,7 @@ export const HELP_TOPICS = [
       "値の間は形が混ざります。アニメでパラメータの値をキーにして動かします。",
     ],
     tips: ["いくつものパラメータの形は足し合わさります。", "アニメの中で直接形を変えたいだけなら、アニメのモードの「変形」が手早いです。"],
-    shot: { mode: "deform", select: { part: 0, param: 0 }, value: 1, marks: [{ sel: "#right label.slider" }, { partCenter: 0 }, { sel: "#tlScroll" }] },
+    shot: { mode: "deform", select: { part: "スカート", param: "スカート前" }, value: 1, focus: ["スカート", 2], marks: [{ sel: "#right label.slider" }, { partCenter: "スカート", dir: [1, -1] }, { sel: "#tlScroll" }] },
   },
   {
     id: "anim", title: "アニメ：キーを打って動かす",
@@ -96,7 +96,7 @@ export const HELP_TOPICS = [
       "▶ で再生。「前後のキーを薄く表示」で前後の姿勢を重ねて見られます。",
     ],
     tips: ["キーを選ぶと設定に「緩急」が出ます（直線・ゆっくり出る・ゆっくり止まる・止める・ベジェ）。", "「キーを写す」「貼る」で、その時刻の全部のキー（骨・パラメータ・部品・変形、緩急も）を別の時刻や別のアニメへコピーできます（PC は Ctrl+C / Ctrl+V）。キーが無い時刻では骨の姿勢を写します。"],
-    shot: { mode: "anim", time: 0.25, select: { bone: 1 }, marks: [{ sel: "#tlScroll" }, { boneTip: 1 }, { sel: "#right" }, { sel: "#btnPlay" }] },
+    shot: { mode: "anim", clip: "歩き", time: 0.5, select: { bone: "手前の腿" }, focus: ["胴", 1.2], marks: [{ sel: "#tlScroll" }, { boneTip: "手前の腿", dir: [1, -1] }, { sel: "#right" }, { sel: "#btnPlay" }] },
   },
   {
     id: "export", title: "書き出し：ゲームや他のツールへ",
@@ -120,7 +120,7 @@ export const HELP_TOPICS = [
       "縦画面では、下の段の左が一覧、右が設定です。",
     ],
     tips: ["横画面では左に一覧、右上の「設定」で設定が開きます。"],
-    shot: { device: "phone", mode: "bone", select: { bone: 1 }, marks: [{ sel: "#fileBar" }, { sel: "#viewport" }, { sel: "#modbar button:nth-child(3)" }, { sel: "#left" }] },
+    shot: { device: "phone", mode: "bone", select: { bone: "手前の上腕" }, focus: ["胴", 1.6, 30], marks: [{ sel: "#fileBar" }, { sel: "#viewport" }, { sel: "#modbar button:nth-child(3)" }, { sel: "#left" }] },
   },
   {
     id: "ai", title: "AI に任せる",
