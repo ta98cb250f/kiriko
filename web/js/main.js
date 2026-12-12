@@ -1411,27 +1411,27 @@ function drawTimeline() {
   tg.setTransform(dpr, 0, 0, dpr, 0, 0); tg.clearRect(0, 0, w, h);
   const clip = curClip(), L = clip ? clip.length : 1, fps = P().settings.fps || 30;
   const X = (t) => TL.left + ((w - TL.left - 10) * t) / L;
-  tg.font = "11px sans-serif";
+  tg.font = "11px Inter, system-ui, -apple-system, \"Hiragino Sans\", \"Noto Sans JP\", sans-serif";
   // 目盛り
-  tg.fillStyle = "#2b2d31"; tg.fillRect(TL.left, 0, w - TL.left, TL.top);
+  tg.fillStyle = "#161920"; tg.fillRect(TL.left, 0, w - TL.left, TL.top);
   const n = Math.round(L * fps), every = Math.max(1, Math.ceil(n / ((w - TL.left) / 8)));
   for (let i = 0; i <= n; i += every) {
-    const x = X(i / fps); tg.fillStyle = i % (every * 5) === 0 ? "#888" : "#555";
+    const x = X(i / fps); tg.fillStyle = i % (every * 5) === 0 ? "#6b7385" : "#353b48";
     tg.fillRect(x, i % (every * 5) === 0 ? 8 : 14, 1, TL.top);
-    if (i % (every * 5) === 0) { tg.fillStyle = "#aaa"; tg.fillText(String(i), x + 2, 10); }
+    if (i % (every * 5) === 0) { tg.fillStyle = "#8a92a6"; tg.fillText(String(i), x + 2, 10); }
   }
   rows.forEach((r, i) => {
     const y = TL.top + i * TL.row;
     const sel = (r.kind === "bone" && r.id === app.sel.boneId) || (r.kind === "part" && r.id === app.sel.partId) || (r.kind === "param" && r.id === app.sel.paramId) || (r.kind === "deform" && r.id === app.sel.deformKey);
-    tg.fillStyle = sel ? "#34405a" : i % 2 ? "#26282c" : "#2a2c30"; tg.fillRect(0, y, w, TL.row);
-    tg.fillStyle = "#ccc"; tg.fillText(r.name, 6, y + 13);
+    tg.fillStyle = sel ? "#262d44" : i % 2 ? "#161920" : "#191c24"; tg.fillRect(0, y, w, TL.row);
+    tg.fillStyle = sel ? "#ffffff" : "#c9cfdc"; tg.fillText(r.name, 6, y + 13);
     for (const t of r.times) {
       const x = X(t), on = app.sel.keyTime !== null && Math.abs(app.sel.keyTime - t) < 1e-4 && sel;
-      tg.fillStyle = on ? "#ff7a00" : "#ffd400"; tg.beginPath(); tg.moveTo(x, y + 3); tg.lineTo(x + 5, y + 9); tg.lineTo(x, y + 15); tg.lineTo(x - 5, y + 9); tg.closePath(); tg.fill();
+      tg.fillStyle = on ? "#ffd166" : "#8aa2ff"; tg.beginPath(); tg.moveTo(x, y + 3); tg.lineTo(x + 5, y + 9); tg.lineTo(x, y + 15); tg.lineTo(x - 5, y + 9); tg.closePath(); tg.fill();
     }
   });
-  const x = X(app.time); tg.fillStyle = "#ff4d4d"; tg.fillRect(x - 0.5, 0, 1.5, h);
-  if (!clip) { tg.fillStyle = "#aaa"; tg.fillText("＋ でアニメーションを作るか、アニメのモードで骨を動かすと作られます", TL.left + 10, TL.top + 14); }
+  const x = X(app.time); tg.fillStyle = "#ff7a85"; tg.fillRect(x - 0.5, 0, 1.5, h);
+  if (!clip) { tg.fillStyle = "#8a92a6"; tg.fillText("＋ でアニメーションを作るか、アニメのモードで骨を動かすと作られます", TL.left + 10, TL.top + 14); }
 }
 let tlDrag = null;
 tlc.addEventListener("pointerdown", (e) => {
@@ -1510,7 +1510,8 @@ $("btnLeft").onclick = () => { document.body.classList.toggle("show-left"); docu
 $("btnRight").onclick = () => { document.body.classList.toggle("show-right"); document.body.classList.remove("show-left"); };
 // 引き出しの外（描く画面）に触れたら閉じる
 ov.addEventListener("pointerdown", () => document.body.classList.remove("show-left", "show-right"), true);
-$("btnNew2").onclick = () => $("btnNew").click(); $("btnOpen2").onclick = () => $("fileProject").click(); $("btnSave2").onclick = saveProjectFile; $("btnHelp2").onclick = () => $("dlgHelp").showModal();
+$("btnAddImageTop").onclick = () => $("fileImages").click();
+$("btnHelp2").onclick = () => $("dlgHelp").showModal();
 $("btnUndo").onclick = undo; $("btnRedo").onclick = redo;
 $("projName").onchange = (e) => { P().name = e.target.value; commit(); };
 document.querySelectorAll("#modes button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
