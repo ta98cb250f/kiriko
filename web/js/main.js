@@ -10,6 +10,7 @@ import { readZip, projectFromZip } from "./unzip.js";
 import { readPsd } from "./psd.js";
 import { outlineOfAlpha } from "./trace.js";
 import { saveLocal, loadLocal } from "./store.js";
+import { installAgentTools } from "./agent.js";
 
 const $ = (id) => document.getElementById(id);
 const DEG = 180 / Math.PI;
@@ -993,9 +994,10 @@ function refreshHint() {
 
 // ---------- 画像の読み込み ----------
 // PSD: レイヤーごとに画像と部品を作る（位置・描く順・表示・不透明度はそのまま、グループの名前は説明へ）
-async function importPsd(f) {
-  const psd = await readPsd(new Uint8Array(await f.arrayBuffer()));
-  const base = f.name.replace(/\.[^.]+$/, "");
+async function importPsd(f) { return (await importPsdBytes(new Uint8Array(await f.arrayBuffer()), f.name)).length; }
+async function importPsdBytes(bytes, fileName) {
+  const psd = await readPsd(bytes);
+  const base = fileName.replace(/\.[^.]+$/, ""), made = [];
   let n = 0, skipped = 0, blends = new Set();
   for (const L of psd.layers) {
     const alpha = new Uint8Array(L.width * L.height);
@@ -1013,32 +1015,38 @@ async function importPsd(f) {
     if (L.groups.length) part.description = "PSD のグループ: " + L.groups.join(" / ");
     if (L.blend !== "norm" && L.blend !== "pass") blends.add(L.blend);
     P().parts.push(part); M.autoWeights(P(), part);
-    app.sel.imageId = rec.id; app.sel.partId = part.id; n++;
+    app.sel.imageId = rec.id; app.sel.partId = part.id; n++; made.push(part);
   }
-  flash(`${f.name}: レイヤー ${n} 枚を部品にしました` + (skipped ? `（空のレイヤー ${skipped} 枚は飛ばした）` : "") + (blends.size ? `。描画モード（${[...blends].join(", ")}）は通常として扱います` : ""));
-  return n;
+  flash(`${fileName}: レイヤー ${n} 枚を部品にしました` + (skipped ? `（空のレイヤー ${skipped} 枚は飛ばした）` : "") + (blends.size ? `。描画モード（${[...blends].join(", ")}）は通常として扱います` : ""));
+  return made;
 }
 
 async function addImageFiles(files) {
   let psdParts = 0;
   for (const f of files) {
     if (/\.ps[db]$/i.test(f.name)) { psdParts += await importPsd(f); continue; }
-    let src = await fileToDataURL(f);
-    if ($("chkChroma").checked) {
-      const im = await loadImageElement(src);
-      // 透過画像（PNG・WebP など）はそのまま使う。緑抜きをすると緑の色まで消えるため
-      if (hasTransparency(im)) flash(`${f.name}: 透過画像なので、そのまま使います（緑抜きはしません）`);
-      else src = chromaKey(im).toDataURL("image/png");
-    }
-    const im = await loadImageElement(src);
-    const rec = { id: M.uid("i"), name: f.name.replace(/\.[^.]+$/, ""), src, w: im.naturalWidth, h: im.naturalHeight };
-    P().images.push(rec); imageStore.set(rec.id, rec);
-    await images.ensure(rec);
-    app.sel.imageId = rec.id;
+    await addImageSrc(await fileToDataURL(f), f.name, $("chkChroma").checked);
   }
   document.body.classList.remove("show-left", "show-right");
   if (psdParts) { setMode("layout"); fitView(); app.mode = "source"; fitView(); app.mode = "layout"; commit(); redraw(); return; }
   setMode("source"); fitView(); commit();
+}
+
+// 画像（data: URL）を素材に足す。chroma: 緑 (#00FF00) の背景を抜く（透過画像なら抜かない）
+async function addImageSrc(src, fileName, chroma) {
+  let keyed = false;
+  if (chroma) {
+    const im = await loadImageElement(src);
+    // 透過画像（PNG・WebP など）はそのまま使う。緑抜きをすると緑の色まで消えるため
+    if (hasTransparency(im)) flash(`${fileName}: 透過画像なので、そのまま使います（緑抜きはしません）`);
+    else { src = chromaKey(im).toDataURL("image/png"); keyed = true; }
+  }
+  const im = await loadImageElement(src);
+  const rec = { id: M.uid("i"), name: fileName.replace(/\.[^.]+$/, ""), src, w: im.naturalWidth, h: im.naturalHeight };
+  P().images.push(rec); imageStore.set(rec.id, rec);
+  await images.ensure(rec);
+  app.sel.imageId = rec.id;
+  return { image: rec, keyed };
 }
 
 // ---------- 保存・開く・書き出し ----------
@@ -1071,6 +1079,13 @@ async function doExport() {
   const p = P();
   p.settings.exportScale = parseFloat($("expScale").value) || 1;
   p.settings.fps = parseInt($("expFps").value) || 30;
+  const { zip } = await buildExport({ scale: p.settings.exportScale, fps: p.settings.fps, sheet: $("expSheet").checked, seq: $("expSeq").checked });
+  download(new Blob([zip], { type: "application/zip" }), (p.name || "character") + ".zip");
+  commit();
+}
+// 書き出しの中身（zip のファイル一覧と character.json）を作る
+async function buildExport({ scale = 1, fps = 30, sheet = false, seq = false } = {}) {
+  const p = P();
   const names = safeNames(p.parts, "part");
   const files = [], tex = {};
   for (const part of p.parts) {
@@ -1081,13 +1096,30 @@ async function doExport() {
   }
   const enc = new TextEncoder();
   files.push({ name: "FORMAT.md", data: enc.encode(FORMAT_MD) });
-  if ($("expSheet").checked || $("expSeq").checked) files.push(...(await spriteFiles(p.settings.exportScale, p.settings.fps, $("expSheet").checked, $("expSeq").checked)));
+  if (sheet || seq) files.push(...(await spriteFiles(scale, fps, sheet, seq)));
   // このツールで開き直すためのプロジェクト全体（素材の画像を含む）
   files.push({ name: "project.chara.json", data: enc.encode(JSON.stringify(p)) });
-  const json = exportJson(p, tex, { scale: p.settings.exportScale, fps: p.settings.fps, files: filesMeta(files, tex, names) });
+  const json = exportJson(p, tex, { scale, fps, files: filesMeta(files, tex, names) });
   files.unshift({ name: "character.json", data: enc.encode(JSON.stringify(json, null, 1)) });
-  download(makeZip(files), (p.name || "character") + ".zip");
-  commit();
+  const zip = makeZip(files);
+  return { files, json, zip: zip instanceof Blob ? new Uint8Array(await zip.arrayBuffer()) : zip };
+}
+// 1コマを PNG に（アニメがなければ休みの姿勢）。AI が今の見た目を確かめるため
+async function renderStill(clip, t, maxSize = 512) {
+  const p = P();
+  const f = clip ? frameAt(clip, t) : (() => { const { W, S } = M.skinMatrices(p, {}); const verts = {}; for (const part of p.parts) verts[part.id] = M.restVerts(part); return { W, S, verts, states: M.clipPartState(p, null, 0) }; })();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const part of p.parts) if (f.states[part.id].visible) for (const [x, y] of f.verts[part.id]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  if (!isFinite(x0)) throw new Error("見える部品がありません");
+  const pad = 8, scale = Math.min(1, maxSize / Math.max(x1 - x0 + pad * 2, y1 - y0 + pad * 2));
+  const w = Math.max(1, Math.ceil((x1 - x0 + pad * 2) * scale)), h = Math.max(1, Math.ceil((y1 - y0 + pad * 2) * scale));
+  const glc = document.createElement("canvas"), rr = new Renderer(glc);
+  rr.begin({ x: x0 - pad, y: y0 - pad, zoom: scale }, w, h);
+  drawParts(f, 1, null, null, rr);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(glc, 0, 0);
+  rr.dispose();
+  return { dataUrl: c.toDataURL("image/png"), width: w, height: h, scale, origin: [Math.round((pad - x0) * scale * 100) / 100, Math.round((pad - y0) * scale * 100) / 100] };
 }
 
 // ---------- 左の一覧 ----------
@@ -1532,6 +1564,8 @@ function loop(now) {
   changed(true);
   fitView();
   requestAnimationFrame(loop);
+  // AI の道具（WebMCP。対応していないブラウザでは window.kiriko からだけ使える）
+  installAgentTools({ app, M, P, images, commit, undo, redo, openProject, setMode, setTime, fitView, addImageSrc, importPsdBytes, buildExport, renderStill, flash, outlineAt, snapTime });
 })();
 
 export { app, matAngle };

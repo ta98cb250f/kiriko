@@ -1,0 +1,25 @@
+// 検査用: web/ を配信する小さな HTTP サーバーと Playwright の読み込み
+import { createServer } from "node:http";
+import { readFileSync, existsSync } from "node:fs";
+import { join, extname, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { execSync } from "node:child_process";
+
+export const web = join(dirname(fileURLToPath(import.meta.url)), "..", "web");
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png" };
+
+export async function serveWeb() {
+  const server = createServer((req, res) => {
+    const path = join(web, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
+    if (!path.startsWith(web) || !existsSync(path)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "content-type": MIME[extname(path)] || "application/octet-stream" }); res.end(readFileSync(path));
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+}
+
+export function playwright() {
+  const require = createRequire(import.meta.url);
+  try { return require("playwright"); } catch { return require(join(execSync("npm root -g").toString().trim(), "playwright")); }
+}
