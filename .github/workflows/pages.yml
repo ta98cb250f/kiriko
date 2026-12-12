@@ -24,6 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v6
+      # ツールの「新規」→「見本を開く」と ?sample=walking-girl が読む見本を、公開する web/ の中へ写す
+      - name: 見本を写す
+        run: |
+          mkdir -p web/samples/walking-girl
+          cp samples/walking-girl/walk.chara.json web/samples/walking-girl/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web

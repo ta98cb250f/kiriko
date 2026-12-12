@@ -11,8 +11,10 @@ const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/jav
 
 export async function serveWeb() {
   const server = createServer((req, res) => {
-    const path = join(web, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
-    if (!path.startsWith(web) || !existsSync(path)) { res.writeHead(404); return res.end(); }
+    // 公開先と同じく samples/ はリポジトリの samples/ を返す（Pages のワークフローが web/samples へ写す）
+    const pathname = decodeURIComponent(new URL(req.url, "http://x").pathname), root = pathname.startsWith("/samples/") ? join(web, "..") : web;
+    const path = join(root, pathname.replace(/\/$/, "/index.html"));
+    if (!path.startsWith(root) || !existsSync(path)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { "content-type": MIME[extname(path)] || "application/octet-stream" }); res.end(readFileSync(path));
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));

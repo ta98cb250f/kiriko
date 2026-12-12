@@ -17,7 +17,7 @@ A browser-based 2D character rigging and animation tool. It works on smartphones
 - The skirt uses a lattice deformer. The ponytail and ribbon are spring bones.
 - The leg motion follows measured human walking curves.
 
-Open `walk.chara.json` with the tool's Open button (開く) to edit it.
+[Open it in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=walking-girl) with no download, or choose New (新規) → Open sample (見本を開く) in the tool. The AI tool `open_project` takes `sample: "walking-girl"`.
 
 ## Two principles
 

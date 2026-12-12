@@ -258,6 +258,25 @@ try {
       assert.deepEqual(rerrs, []);
     });
   } finally { await real.close(); }
+
+  // 見本（歩く少女）: ?sample=、「新規」→「見本を開く」、道具 open_project の sample
+  const sctx = await browser.newContext(devices["iPhone 13"]);
+  try {
+    const sp = await sctx.newPage(); const serrs = [];
+    sp.on("pageerror", (e) => serrs.push(e.message)); sp.on("dialog", (d) => d.accept());
+    const info = () => sp.evaluate(() => ({ name: window.__app.project.name, parts: window.__app.project.parts.length, search: location.search }));
+    await check("見本: ?sample=walking-girl・新規→見本を開く・open_project の sample で開ける（スマートフォン）", async () => {
+      await sp.goto(srv.base + "/?sample=walking-girl"); await sp.waitForFunction(() => window.web2dRig && window.__app.project.parts.length > 0, null, { timeout: 30000 });
+      let i = await info(); assert.ok(i.parts >= 10, JSON.stringify(i)); assert.equal(i.search, "", "URL から ?sample を消す");
+      await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
+      assert.equal((await info()).parts, 0);
+      await sp.click("#btnNew"); await sp.click("#btnNewSample"); await sp.waitForFunction(() => window.__app.project.parts.length > 0, null, { timeout: 30000 });
+      await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
+      const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "walking-girl" }));
+      assert.ok(r.parts.length >= 10);
+      assert.deepEqual(serrs, []);
+    });
+  } finally { await sctx.close(); }
 } finally { await browser.close(); srv.close(); }
 if (failed) process.exit(1);
 console.log("agent ok");

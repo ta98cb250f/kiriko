@@ -10,7 +10,7 @@
 
 <img src="../samples/walking-girl/walk.gif" alt="横向きに歩く少女" width="200">
 
-[samples/walking-girl](../samples/walking-girl/) は、部品の PNG から AI の道具だけで組んだ、横向きに歩く少女です。腕と脚は1枚の絵をウェイトで曲げ、スカートは格子デフォーマー、ポニーテールとリボンは揺れ物、脚の動きは人の実測の歩きを載せ替えたものです。`walk.chara.json` をツールの「開く」で開くと、そのまま編集できます。
+[samples/walking-girl](../samples/walking-girl/) は、部品の PNG から AI の道具だけで組んだ、横向きに歩く少女です。腕と脚は1枚の絵をウェイトで曲げ、スカートは格子デフォーマー、ポニーテールとリボンは揺れ物、脚の動きは人の実測の歩きを載せ替えたものです。[ツールで開く](https://ta98cb250f.github.io/web2d-rig/?sample=walking-girl)（ダウンロード不要）か、ツールの「新規」→「見本を開く」で、そのまま編集できます。AI の道具では `open_project` に `sample: "walking-girl"`。
 
 ## Web2D Rig の2つの柱
 

@@ -12,7 +12,7 @@
   <strong class="title">Web2D Rig</strong>
   <input id="projName" class="projname" title="プロジェクト名" value="character">
   <span id="fileBar">
-    <button id="btnNew" title="新しいプロジェクト">新規</button>
+    <button id="btnNew" title="新しいプロジェクト・見本（歩く少女）を開く">新規</button>
     <button id="btnOpen" title="保存したプロジェクト（.json）か書き出した zip を開く">開く</button>
     <button id="btnSave" title="プロジェクトを .json で保存（画像も入る）">保存</button>
     <button id="btnAddImageTop" title="画像（PNG・WebP・PSD など）を素材に読み込む">画像</button>
@@ -101,6 +101,17 @@
     <label>動画の背景 <input type="color" id="expBg" value="#ffffff"></label>
     <div class="row"><button type="button" id="btnVideo">動画 (WebM) を書き出す</button></div>
     <menu><button value="cancel">やめる</button><button id="btnDoExport" value="ok" class="primary">書き出す</button></menu>
+  </form>
+</dialog>
+<dialog id="dlgNew">
+  <form method="dialog">
+    <h3 class="dlg-title">新しく始める</h3>
+    <p class="hint">今のプロジェクトを閉じます（保存していない変更は消えます）。</p>
+    <div class="choices">
+      <button id="btnNewSample" value="walking-girl" class="primary">見本を開く: 横向きに歩く少女</button>
+      <button id="btnNewEmpty" value="empty">空のプロジェクト</button>
+    </div>
+    <menu><button value="cancel">やめる</button></menu>
   </form>
 </dialog>
 <dialog id="dlgGuide" class="guide">
