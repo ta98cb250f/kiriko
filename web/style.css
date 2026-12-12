@@ -192,7 +192,8 @@ aside h3 > span { display: inline-flex; align-items: center; gap: 6px; }
 .dlg-title { display: flex; align-items: center; gap: 8px; }
 
 /* 案内のダイアログ */
-dialog.guide { width: min(760px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); padding: 0; display: none; flex-direction: column; overflow: hidden; }
+/* 高さは画面いっぱいに決める（Safari は高さの決まらない縦の flex で flex: 1 の中身を 0 の高さにつぶすため。iPad で案内が縦に小さくなった） */
+dialog.guide { width: min(760px, calc(100vw - 16px)); max-width: none; height: calc(100vh - 16px); height: calc(100dvh - 16px); max-height: none; padding: 0; display: none; flex-direction: column; overflow: hidden; }
 dialog.guide[open] { display: flex; }
 .guide-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
 .guide-head h3 { margin: 0; flex: 1; font-size: 17px; }
@@ -201,7 +202,7 @@ button.icon:hover { background: var(--raise); color: var(--text); }
 #guideNav { display: flex; gap: 6px; padding: 0 16px 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); flex: none; }
 #guideNav button { flex: none; border-radius: 999px; padding: 4px 12px; background: var(--raise); color: #c9cfdc; border-color: var(--line-2); }
 #guideNav button.active { background: var(--accent-soft); border-color: var(--accent-line); color: #fff; }
-.guide-body { overflow-y: auto; padding: 14px 16px; flex: 1; min-height: 0; }
+.guide-body { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px; flex: 1 1 auto; min-height: 0; }
 .guide-body .lead { margin: 0 0 12px; font-size: 14px; color: var(--text); }
 .guide-body figure { margin: 0 0 14px; }
 .guide-body figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line-2); box-shadow: var(--shadow); background: var(--bg); }
@@ -217,5 +218,5 @@ button.icon:hover { background: var(--raise); color: var(--text); }
   button.q { width: 28px; height: 28px; min-height: 28px; font-size: 13px; }
   #modbar button.q { min-height: 36px; padding: 7px 14px; }
   .guide-steps li { font-size: 15px; }
-  dialog.guide { width: calc(100vw - 8px); max-height: calc(100dvh - 8px); border-radius: 12px; }
+  dialog.guide { width: calc(100vw - 8px); height: calc(100vh - 8px); height: calc(100dvh - 8px); border-radius: 12px; }
 }
