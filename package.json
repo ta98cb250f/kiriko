@@ -8,6 +8,7 @@
     "test": "node tests/test.mjs",
     "test:pixel": "node tests/pixel.mjs",
     "serve": "python3 -m http.server -d web 8000",
-    "test:agent": "node tests/agent.mjs"
+    "test:agent": "node tests/agent.mjs",
+    "help:shots": "node tests/help_shots.mjs"
   }
 }

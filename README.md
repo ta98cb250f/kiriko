@@ -89,9 +89,11 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
 | `update_clip` | アニメの名前・長さ・ループ・補間（smooth なめらか / linear 直線）を変える |
 | `set_keys` | アニメにキーをまとめて打つ（骨・パラメータ・不透明度と描く順・変形、キーごとの緩急） |
 | `delete_keys` | キーを消す |
+| `copy_keys` | ある時刻の全部のキー（骨・パラメータ・部品・変形、緩急も）を別の時刻や別のアニメへ写す |
 | `get_pose` | あるアニメのある時刻の、骨ごとの値・パラメータの値・部品の表示状態（揺れ物も含められる） |
 | `delete_item` | 部品・骨・画像・パラメータ・格子・アニメを消す（関係するキー・形・ウェイトも消す） |
 | `set_view` | 画面の表示（モード・アニメ・時刻・選択）を変える。人が見るためで、データは変わらない |
+| `get_help` | 画面の使い方の案内（項目の一覧、または項目の説明・手順と印の付いた画面写真の URL） |
 | `export_zip` | 書き出しの zip（character.json・parts/*.png・FORMAT.md・project.chara.json、選べば sprites/）を作る |
 
 座標は素材の画像の画素（x は右、y は下）、角度はラジアン（正は画面で時計回り）、時刻は秒です。部品・骨などは id でも名前でも指せます。道具で行った変更も画面と同じ元に戻す（`undo`）の履歴に入り、自動保存されます。
@@ -105,6 +107,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
   - `js/psd.js` PSD / `js/export.js` 書き出しの JSON と説明 / `js/zip.js`・`js/unzip.js` ZIP / `js/store.js` 自動保存
   - `js/main.js` 画面と操作
   - `js/agent.js` AI の道具（WebMCP と window.web2dRig）
+  - `js/help.js` 使い方の案内（画面の「?」で開く）の文と、写真の撮り方 / `help/*.jpg` 番号の印を付けた画面写真
   - `player/web2d-rig-player.js` 書き出しの再生の見本
 - `tests/` 検査
 
@@ -114,6 +117,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
 npm test               # 計算・書き出し・読み込み・再生の見本との頂点の一致（node だけ）
 npm run test:pixel     # 書き出しを再生の見本で描き直し、ツールの描画と画素で比べる（Playwright と Chromium が要る）
 npm run test:agent     # AI の道具だけでキャラを作って書き出す。WebMCP の登録、スマートフォンの表示も確かめる
+npm run help:shots     # 案内の写真 web/help/*.jpg を撮り直す（画面を変えたら。HELP_PROJECT=x.chara.json で写すキャラを変えられる）
 npm run serve          # http://localhost:8000/ で開く
 ```
 
