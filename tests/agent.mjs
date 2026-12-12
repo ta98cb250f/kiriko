@@ -1,12 +1,12 @@
 // AI の道具（WebMCP）の検査: node tests/agent.mjs   （Playwright と Chromium が要る）
 // 1. WebMCP のあるブラウザ: 偽の document.modelContext を入れ、全部の道具が名前・説明・JSON Schema 付きで登録されることを見る。
 //    登録された execute だけを使って（画面は触らずに）見本と同じキャラを一から作り、書き出し、再生の見本で読めることを確かめる。
-// 2. WebMCP のないスマートフォン: 登録はせず、エラーも出ず、画面の操作は今までどおり。window.kiriko からは同じ道具を呼べる。
+// 2. WebMCP のないスマートフォン: 登録はせず、エラーも出ず、画面の操作は今までどおり。window.web2dRig からは同じ道具を呼べる。
 // 3. 本物の WebMCP（Chromium の実験的な機能を有効にして起動。無い版なら飛ばす）: getTools と executeTool で、AI のクライアントと同じ道筋で呼ぶ。
 import assert from "node:assert/strict";
 import { samplePng } from "./sample_project.mjs";
 import { serveWeb, playwright } from "./serve.mjs";
-import { KirikoPlayer } from "../web/player/kiriko-player.js";
+import { RigPlayer } from "../web/player/web2d-rig-player.js";
 
 const { chromium, devices } = playwright();
 const srv = await serveWeb();
@@ -32,12 +32,12 @@ try {
   });
   const page = await ctx.newPage(), errs = [];
   page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
-  await page.goto(srv.base + "/"); await page.waitForFunction(() => window.kiriko && window.kiriko.webmcp);
+  await page.goto(srv.base + "/"); await page.waitForFunction(() => window.web2dRig && window.web2dRig.webmcp);
   const call = (name, input = {}) => page.evaluate(([n, i]) => window.__call(n, i), [name, input]);
 
   await check("全部の道具が登録される（名前・説明・JSON Schema）", async () => {
     const reg = await page.evaluate(() => [...window.__tools.values()].map((d) => ({ name: d.name, description: d.description, schema: d.inputSchema, ro: d.annotations?.readOnlyHint ?? false, exec: typeof d.execute })));
-    const listed = await page.evaluate(() => window.kiriko.tools.map((t) => t.name));
+    const listed = await page.evaluate(() => window.web2dRig.tools.map((t) => t.name));
     assert.deepEqual(reg.map((r) => r.name).sort(), listed.sort());
     assert.ok(reg.length >= 25, `道具の数 ${reg.length}`);
     for (const r of reg) {
@@ -104,13 +104,13 @@ try {
 
   await check("書き出し: JSON と zip を道具で受け取り、再生の見本で描ける", async () => {
     const j = await call("get_export_json", { fps: 12 });
-    assert.equal(j.format, "kiriko-export"); assert.ok(j.algorithm && j.algorithm.steps.length > 5);
+    assert.equal(j.format, "web2d-rig-export"); assert.ok(j.algorithm && j.algorithm.steps.length > 5);
     const z = await call("export_zip", { download: false, return_base64: true, spritesheet: true, fps: 12 });
     assert.ok(z.files.some((f) => f.path === "character.json") && z.files.some((f) => f.path === "sprites/run.png"));
     const { readZip } = await import("../web/js/unzip.js");
     const files = await readZip(new Uint8Array(Buffer.from(z.base64, "base64")));
     const json = JSON.parse(new TextDecoder().decode(files.get("character.json")));
-    const pl = new KirikoPlayer(json), fr = pl.frame("run", 0.25);
+    const pl = new RigPlayer(json), fr = pl.frame("run", 0.25);
     assert.equal(fr.parts.length, 3);
     for (const p of fr.parts) assert.ok(files.has(p.image), p.image);
   });
@@ -124,7 +124,7 @@ try {
     assert.match(msg, /見つかりません/);
     const bad = await page.evaluate(() => window.__call("set_keys", { clip: "run", keys: [{ kind: "bone", target: "root", channel: "rot", time: 5, value: 1 }] }).then(() => "", (e) => e.message));
     assert.match(bad, /長さ/);
-    await page.evaluate(() => window.kiriko.unregister());
+    await page.evaluate(() => window.web2dRig.unregister());
     assert.ok(await page.evaluate(() => window.__aborted && window.__tools.size === 0));
   });
   await check("ページのエラーなし（WebMCP あり）", async () => assert.deepEqual(errs, []));
@@ -134,13 +134,13 @@ try {
   const phone = await browser.newContext({ ...devices["iPhone 13"] });
   const pp = await phone.newPage(), perrs = [];
   pp.on("pageerror", (e) => perrs.push(e.message)); pp.on("console", (m) => m.type() === "error" && perrs.push(m.text()));
-  await pp.goto(srv.base + "/"); await pp.waitForFunction(() => window.kiriko);
-  await check("スマートフォン: WebMCP がなければ登録しない・画面はそのまま・window.kiriko で使える", async () => {
+  await pp.goto(srv.base + "/"); await pp.waitForFunction(() => window.web2dRig);
+  await check("スマートフォン: WebMCP がなければ登録しない・画面はそのまま・window.web2dRig で使える", async () => {
     assert.equal(await pp.evaluate(() => "modelContext" in document), false);
-    assert.equal(await pp.evaluate(() => window.kiriko.webmcp), false);
+    assert.equal(await pp.evaluate(() => window.web2dRig.webmcp), false);
     for (const id of ["#viewport", "#left", "#right", "#modes", "#timeline"]) assert.ok(await pp.isVisible(id), id + " が見える（縦画面の並び）");
-    await pp.evaluate((u) => window.kiriko.call("add_image", { data_url: u, name: "s.png" }), pngUrl);
-    const part = await pp.evaluate(() => window.kiriko.call("add_part", { auto_at: [150, 130] }));
+    await pp.evaluate((u) => window.web2dRig.call("add_image", { data_url: u, name: "s.png" }), pngUrl);
+    const part = await pp.evaluate(() => window.web2dRig.call("add_part", { auto_at: [150, 130] }));
     assert.ok(part.vertices > 4);
     // 指の操作: モードのボタンをタップで切り替え、一覧に部品が出る
     await pp.tap('#modes button[data-mode="layout"]'); await pp.waitForTimeout(200);
@@ -154,7 +154,7 @@ try {
   try {
     const rp = await real.newPage(), rerrs = [];
     rp.on("pageerror", (e) => rerrs.push(e.message));
-    await rp.goto(srv.base + "/"); await rp.waitForFunction(() => window.kiriko);
+    await rp.goto(srv.base + "/"); await rp.waitForFunction(() => window.web2dRig);
     if (!(await rp.evaluate(() => "modelContext" in document))) console.log("skip 本物の WebMCP（この Chromium には document.modelContext が無い）");
     else await check("本物の WebMCP: getTools・executeTool で呼べる", async () => {
       const r = await rp.evaluate(async (u) => {
@@ -163,7 +163,7 @@ try {
         await run("add_image", { data_url: u, name: "s.png" });
         const part = await run("add_part", { auto_at: [150, 130] });
         const f = await run("render_frame", { rest: true, max_size: 128 });
-        return { count: tools.length, webmcp: window.kiriko.webmcp, part, png: f.dataUrl.slice(0, 22), summary: await run("get_project_summary", {}) };
+        return { count: tools.length, webmcp: window.web2dRig.webmcp, part, png: f.dataUrl.slice(0, 22), summary: await run("get_project_summary", {}) };
       }, pngUrl);
       assert.equal(r.webmcp, true); assert.ok(r.count >= 25, "getTools " + r.count);
       assert.ok(r.part.vertices > 4); assert.equal(r.png, "data:image/png;base64,");

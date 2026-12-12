@@ -1053,7 +1053,7 @@ async function addImageSrc(src, fileName, chroma) {
 function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
 function saveProjectFile() { download(new Blob([JSON.stringify(P())], { type: "application/json" }), (P().name || "character") + ".chara.json"); }
 async function openProject(obj) {
-  if (obj.format !== "kiriko-project" && obj.format !== "muscle-chara-tool") throw new Error("このツールのプロジェクトではありません");
+  if (!M.PROJECT_FORMATS.includes(obj.format)) throw new Error("このツールのプロジェクトではありません");
   M.ensureDeformData(obj);
   app.project = obj;
   for (const im of obj.images) { imageStore.set(im.id, im); await images.ensure(im); }
@@ -1564,7 +1564,7 @@ function loop(now) {
   changed(true);
   fitView();
   requestAnimationFrame(loop);
-  // AI の道具（WebMCP。対応していないブラウザでは window.kiriko からだけ使える）
+  // AI の道具（WebMCP。対応していないブラウザでは window.web2dRig からだけ使える）
   installAgentTools({ app, M, P, images, commit, undo, redo, openProject, setMode, setTime, fitView, addImageSrc, importPsdBytes, buildExport, renderStill, flash, outlineAt, snapTime });
 })();
 

@@ -1,4 +1,4 @@
-# Kiriko（web/）を GitHub Pages に公開する。Actions の利用を抑えるため、手動の実行（Actions の画面の Run workflow）だけにする。
+# Web2D Rig（web/）を GitHub Pages に公開する。Actions の利用を抑えるため、手動の実行（Actions の画面の Run workflow）だけにする。
 name: Pages
 
 on:

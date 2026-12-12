@@ -4,9 +4,13 @@ import { mat, mul, inv, apply, distToSegment, meshFromOutline, triangulateInside
 let _seq = 0;
 export const uid = (p) => p + Date.now().toString(36) + (++_seq).toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 
+// 形式名。新しいものを先頭に、古い名前（Kiriko・muscle-chara の時代）も読む
+export const PROJECT_FORMATS = ["web2d-rig-project", "kiriko-project", "muscle-chara-tool"];
+export const EXPORT_FORMATS = ["web2d-rig-export", "kiriko-export", "muscle-chara-export"];
+
 export function newProject() {
   return {
-    format: "kiriko-project", version: 1, name: "character",
+    format: "web2d-rig-project", version: 1, name: "character",
     images: [], parts: [], bones: [], clips: [],
     deformers: [], params: [], shapes: [],
     settings: { exportScale: 1, fps: 30, meshStep: 40 },

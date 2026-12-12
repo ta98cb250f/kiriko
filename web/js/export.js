@@ -106,8 +106,8 @@ export function exportJson(project, tex, opts = {}) {
     return { name: cName[clip.id], ...desc(clip), length: r4(clip.length), loop: !!clip.loop, interpolation: clip.interp === "linear" ? "linear" : "catmull-rom", keys, baked: { fps, times, bones: baked, parts: bakedParts, opacity: bakedOpacity } };
   });
   const out = {
-    format: "kiriko-export", version: 1, name: project.name || "character", ...desc(project),
-    generator: { name: "Kiriko", format: "kiriko-project", url: "https://ta98cb250f.github.io/kiriko/" },
+    format: "web2d-rig-export", version: 1, name: project.name || "character", ...desc(project),
+    generator: { name: "Web2D Rig", format: "web2d-rig-project", url: "https://ta98cb250f.github.io/web2d-rig/" },
     exportedAt: opts.exportedAt || new Date().toISOString(),
     ...(opts.files ? { files: opts.files } : {}),
     fields: FIELDS,
@@ -163,7 +163,7 @@ export function addSummaries(o) {
   }
   const roots = o.bones.filter((b) => !b.parent).map((b) => b.name);
   o.overview = [
-    `これは 2D のメッシュ変形キャラクター「${o.name}」のデータ（Kiriko で書き出した、形式 ${o.format} v${o.version}）。` + (o.description ? `説明: ${o.description}` : ""),
+    `これは 2D のメッシュ変形キャラクター「${o.name}」のデータ（Web2D Rig で書き出した、形式 ${o.format} v${o.version}）。` + (o.description ? `説明: ${o.description}` : ""),
     `部品の画像（PNG）を三角形メッシュにし、骨（ボーン）のウェイトで変形させ（スキニング）、キーを補間してアニメにする。Spine や Live2D と同じ考え方。`,
     `骨 ${o.bones.length}・部品 ${o.parts.length}・アニメ ${o.animations.length}（${list(o.animations.map((a) => a.name))}）・パラメータ ${o.params.length}・格子 ${o.deformers.length}。座標は px で x 右・y 下、角度は rad で画面上の時計回りが正、値は scale ${o.scale} を掛けた後。`,
     `骨の親子:\n` + roots.map((r) => tree(r, 0)).join(""),
@@ -200,7 +200,7 @@ export const ALGORITHM = {
     "14. 描画: 各部品の PNG を uvs で三角形に貼る（線形補間、乗算済みアルファで合成: 色 = 部品 + (1 − 部品のα) · 下）。",
     "15. 揺れ物（spring）の中身（自前で計算したい場合）: 0 秒から 1/120 秒刻み（ループは3周して最後の周）。骨の先を質点 p とし、ばねのない姿勢での先 tip へ ω = 2π·freq、加速度 = ω²(tip − p) − 2·damping·ω·v + (0, gravity) を半陰的オイラー（1 刻みを4分割）で進め、根元から骨の長さに戻す。足す角 = atan2(p − 根元) − atan2(tip − 根元) を ±1.6 rad に収め mix を掛ける。骨は親から順に計算する。",
   ],
-  reference: "同じ計算を JavaScript で書いた見本: https://ta98cb250f.github.io/kiriko/player/kiriko-player.js（ツールのコードを使わずに書き出しだけで描く。ツールの描画と画素で一致することを確かめてある）",
+  reference: "同じ計算を JavaScript で書いた見本: https://ta98cb250f.github.io/web2d-rig/player/web2d-rig-player.js（ツールのコードを使わずに書き出しだけで描く。ツールの描画と画素で一致することを確かめてある）",
 };
 
 // character.json の各項目の意味（他のツールがこれだけで読めるように JSON の中に入れる）。
@@ -208,11 +208,11 @@ export const ALGORITHM = {
 const F = (type, desc, unit) => (unit ? { type, unit, description: desc } : { type, description: desc });
 export const FIELDS = {
   "": F("object", "キャラクター1体。骨（bones）・部品（parts）・アニメ（animations）・デフォーマー（params / deformers / shapes）からなる。座標は x 右・y 下、角度は画面上で時計回りが正"),
-  "format": F("string", "形式の名前。常に kiriko-export（2026-12-12 以前の書き出しは muscle-chara-export で中身は同じ）"),
+  "format": F("string", "形式の名前。常に web2d-rig-export（以前の書き出しは kiriko-export・muscle-chara-export で、中身は同じ）"),
   "version": F("number", "形式の版"),
   "name": F("string", "キャラクターの名前"),
   "description": F("string", "作った人が書いた説明（どの要素にも付きうる。書いていなければ項目ごとない）"),
-  "generator": F("object", "書き出したツール（name: Kiriko、format: そのプロジェクトの形式名、url）"),
+  "generator": F("object", "書き出したツール（name: Web2D Rig、format: そのプロジェクトの形式名、url）"),
   "exportedAt": F("string", "書き出した日時（ISO 8601、UTC）"),
   "scale": F("number", "書き出しの倍率。座標・長さはすべてこれを掛けた後の値"),
   "files[]": F("object", "zip の中のファイル（path, kind, mime, bytes。kind が part-image なら width, height, part, sourceImage, sourceOrigin）"),
@@ -275,13 +275,13 @@ export const FIELDS = {
   "fields": F("object", "この表（各項目の意味）"),
 };
 
-export const FORMAT_MD = `# character.json の形式（kiriko-export v1）
+export const FORMAT_MD = `# character.json の形式（web2d-rig-export v1）
 
 部品の画像（parts/*.png）、骨、メッシュ、ウェイト、アニメーションを書いた汎用の形式です。
 座標は px、角度はラジアン、x は右、y は下が正（画面上で時計回りが正の回転）。値は書き出し時の倍率 scale を掛けた後のものです。
 
 ## 全体
-- format "kiriko-export"（古い書き出しは "muscle-chara-export"、中身は同じ）, version 1, name, generator（書き出したツール）, exportedAt（書き出した日時、ISO 8601 の UTC）
+- format "web2d-rig-export"（古い書き出しは "kiriko-export"・"muscle-chara-export"、中身は同じ）, version 1, name, generator（書き出したツール）, exportedAt（書き出した日時、ISO 8601 の UTC）
 - overview: 全体の概要の文章、各要素の summary: その要素の要約の文章（他の AI や人がまず読むためのもの）
 - algorithm: 再現のしかた（計算の順番・補間とカーブ・格子・スキニング・描く順・揺れ物の式）。JSON 単体で一から実装できるように書いてある
 - fields: character.json の各項目の意味・型・単位の表（この文書と同じ内容を機械で読める形にしたもの）

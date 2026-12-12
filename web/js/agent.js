@@ -2,7 +2,7 @@
 // - WebMCP のあるブラウザ（document.modelContext。古い版の navigator.modelContext も見る）では registerTool で登録する。
 //   仕様: https://webmachinelearning.github.io/webmcp/ （W3C Web Machine Learning CG の草案。API は変わることがある）
 // - ないブラウザ（スマートフォンを含む）では登録しない。画面の操作には何も足さない。
-// - どのブラウザでも window.kiriko.tools と window.kiriko.call(name, input) から同じ道具を呼べる
+// - どのブラウザでも window.web2dRig.tools と window.web2dRig.call(name, input) から同じ道具を呼べる
 //   （Playwright やブラウザ操作の AI から使うため。WebMCP が無い環境でも AI に任せられるようにする）。
 // 座標: 素材の画像の画素と同じ（x 右、y 下）。角度はラジアンで、正は画面で時計回り。時刻は秒。
 
@@ -85,10 +85,10 @@ export function installAgentTools(ctx) {
   // ================= 読む =================
   tool("get_project_summary", "今のプロジェクトの一覧（画像・部品・骨・パラメータ・格子・アニメの id と名前・位置）と、今のモード・時刻・選択。最初にこれを呼び、以後の道具では id か名前で指す。",
     {}, async () => summary(), { title: "プロジェクトの一覧", annotations: RO });
-  tool("get_project_json", "プロジェクト全体の JSON（ツールの保存形式 kiriko-project）。メッシュの頂点・ウェイト・キーまで全部。画像の中身は既定で省く。",
+  tool("get_project_json", "プロジェクト全体の JSON（ツールの保存形式 web2d-rig-project）。メッシュの頂点・ウェイト・キーまで全部。画像の中身は既定で省く。",
     { include_images: { type: "boolean", description: "画像の data URL も含める（大きい）" } },
     async ({ include_images } = {}) => (include_images ? P() : withoutImages(P())), { title: "プロジェクトの JSON", annotations: RO });
-  tool("get_export_json", "書き出しの character.json（kiriko-export）の中身。概要・項目の説明・計算の手順（algorithm）・焼いた値を含み、他のエンジンで再現するときの元になる。",
+  tool("get_export_json", "書き出しの character.json（web2d-rig-export）の中身。概要・項目の説明・計算の手順（algorithm）・焼いた値を含み、他のエンジンで再現するときの元になる。",
     { scale: { type: "number", description: "書き出しの倍率（既定 1）" }, fps: { type: "number", description: "焼く fps（既定 30）" } },
     async ({ scale = 1, fps = 30 } = {}) => (await ctx.buildExport({ scale, fps })).json, { title: "書き出しの JSON", annotations: RO });
   tool("render_frame", "キャラクターを1コマ描いた PNG（白い背景）を data URL で返す。見た目を確かめるため。clip を省くと今のアニメ、アニメがなければ休みの姿勢。",
@@ -103,7 +103,7 @@ export function installAgentTools(ctx) {
   tool("new_project", "新しい空のプロジェクトにする（今のプロジェクトは消える。必要なら先に get_project_json で保存）。",
     { name: { type: "string" } }, async ({ name } = {}) => { const p = M.newProject(); if (name) p.name = name; await ctx.openProject(p); return summary(); },
     { title: "新しいプロジェクト", annotations: { consequentialHint: true } });
-  tool("open_project", "プロジェクトを開く。project（kiriko-project の JSON）か url（.chara.json か書き出した zip）。今のプロジェクトは置き換わる。",
+  tool("open_project", "プロジェクトを開く。project（web2d-rig-project の JSON）か url（.chara.json か書き出した zip）。今のプロジェクトは置き換わる。",
     { project: { type: "object", description: "get_project_json（include_images）で得た形" }, url: { type: "string" } },
     async ({ project, url } = {}) => {
       let obj = project;
@@ -380,14 +380,15 @@ export function installAgentTools(ctx) {
       return { files: r.files.map((f) => ({ path: f.name, bytes: f.data.length })), zip_bytes: r.zip.length, downloaded: !!download, ...(b64 ? { base64: b64 } : {}) };
     }, { title: "zip を書き出す" });
 
-  // ---- 公開: window.kiriko（いつでも）と WebMCP（あるとき）----
+  // ---- 公開: window.web2dRig（いつでも）と WebMCP（あるとき）----
   const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
   const call = async (name, input = {}) => {
     const t = byName[name];
-    if (!t) throw new Error(`道具「${name}」はありません。window.kiriko.tools で一覧`);
+    if (!t) throw new Error(`道具「${name}」はありません。window.web2dRig.tools で一覧`);
     return t.execute(input || {});
   };
-  window.kiriko = { tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })), call, webmcp: false };
+  // window.kiriko は以前の名前（Kiriko）のときの呼び方。同じものを指す
+  window.web2dRig = window.kiriko = { tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations })), call, webmcp: false };
 
   const mc = (typeof document !== "undefined" && document.modelContext) || (typeof navigator !== "undefined" && navigator.modelContext);
   if (!mc || typeof mc.registerTool !== "function") return { tools, registered: false };
@@ -403,7 +404,7 @@ export function installAgentTools(ctx) {
       ok++;
     } catch (e) { console.warn("WebMCP", t.name, e); }
   }
-  window.kiriko.webmcp = ok > 0;
-  window.kiriko.unregister = () => abort.abort();
+  window.web2dRig.webmcp = ok > 0;
+  window.web2dRig.unregister = () => abort.abort();
   return { tools, registered: ok > 0 };
 }

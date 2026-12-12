@@ -1,16 +1,16 @@
-# Kiriko（切り子）
+# Web2D Rig
 
-Kiriko — a browser-based 2D character rigging and animation tool that works on smartphones, and whose export is self-describing so any AI can reimplement playback for any engine. Cut parts from images or PSD files, add bones, meshes and deformers, animate them, and export a portable zip (PNG + JSON). Every editing operation is also exposed as an AI tool via WebMCP (document.modelContext) and window.kiriko. No build step, no server: the images never leave your browser.
+Web2D Rig — a browser-based 2D character rigging and animation tool that works on smartphones, and whose export is self-describing so any AI can reimplement playback for any engine. Cut parts from images or PSD files, add bones, meshes and deformers, animate them, and export a portable zip (PNG + JSON). Every editing operation is also exposed as an AI tool via WebMCP (document.modelContext) and window.web2dRig. No build step, no server: the images never leave your browser.
 
-- 公開版: https://ta98cb250f.github.io/kiriko/
+- 公開版: https://ta98cb250f.github.io/web2d-rig/
 - English summary is at the end.
 
 絵を切り出して組み、メッシュとボーンで動かす 2D キャラクターのリグ・アニメのツールです。ビルド不要の HTML と JavaScript だけで、ブラウザの中で動きます。
 
-## Kiriko の2つの柱
+## Web2D Rig の2つの柱
 
 1. **スマートフォンで扱える。** インストール不要で、スマートフォンのブラウザでも切り出し・骨・変形・アニメの編集から書き出しまでできます。狭い画面では一覧と設定を引き出しにし、2本指で移動・拡大し、修飾キーの代わりのボタンを出します。
-2. **AI に任せれば、環境を選ばずに使える。** 書き出しの character.json は、概要・項目の意味（`fields`）・計算の手順（`algorithm`）を中に持っています。この JSON と PNG を AI に渡せば、Godot・Unity・Web など、どのエンジンや言語にも再生のコードを書かせられます。手本として、JSON と PNG だけで描く再生スクリプト（`web/player/kiriko-player.js`）を付けています。このスクリプトの描画がツールの描画と画素で一致することは、検査で確かめています。
+2. **AI に任せれば、環境を選ばずに使える。** 書き出しの character.json は、概要・項目の意味（`fields`）・計算の手順（`algorithm`）を中に持っています。この JSON と PNG を AI に渡せば、Godot・Unity・Web など、どのエンジンや言語にも再生のコードを書かせられます。手本として、JSON と PNG だけで描く再生スクリプト（`web/player/web2d-rig-player.js`）を付けています。このスクリプトの描画がツールの描画と画素で一致することは、検査で確かめています。
 
 新しい機能を足すときも、この2つを崩しません。スマートフォンで操作できること、JSON の説明だけで再現できることを保ちます。
 
@@ -28,7 +28,7 @@ Kiriko — a browser-based 2D character rigging and animation tool that works on
 
 | ファイル | 中身 |
 |---|---|
-| `character.json` | 汎用の形式（`kiriko-export` v1）。骨・部品のメッシュとウェイト・変形・アニメ・焼いた値 |
+| `character.json` | 汎用の形式（`web2d-rig-export` v1）。骨・部品のメッシュとウェイト・変形・アニメ・焼いた値 |
 | `parts/*.png` | 部品ごとの画像 |
 | `FORMAT.md` | character.json の形式の説明 |
 | `project.chara.json` | このツールのプロジェクト全体（もう一度開いて編集するため） |
@@ -41,34 +41,34 @@ character.json は、他のエンジンや AI がこれ1つ（と PNG）だけ�
 - `baked`: 揺れ物を含む骨・部品の値を一定の間隔で焼いたもの。計算を再現しなくても使える。
 - `files`: zip の中の各ファイルの種類・大きさ・画素数・元の素材の位置。
 
-同じ計算を JavaScript で書いた見本が [`web/player/kiriko-player.js`](web/player/kiriko-player.js) です。ツールのコードを使わず、character.json と PNG だけで描きます。ツールの描画と画素で一致することを `tests/pixel.mjs` で確かめています。
+同じ計算を JavaScript で書いた見本が [`web/player/web2d-rig-player.js`](web/player/web2d-rig-player.js) です。ツールのコードを使わず、character.json と PNG だけで描きます。ツールの描画と画素で一致することを `tests/pixel.mjs` で確かめています。
 
 ```js
-import { KirikoPlayer, drawFrame } from "./kiriko-player.js";
-const player = new KirikoPlayer(characterJson);       // character.json を読んだもの
+import { RigPlayer, drawFrame } from "./web2d-rig-player.js";
+const player = new RigPlayer(characterJson);       // character.json を読んだもの
 const frame = player.frame("run", 0.25);              // アニメ名と秒 → 描く順の部品（頂点・uv・三角形・不透明度）
 cache = drawFrame(gl, frame, images, { x: 0, y: 0, zoom: 1 }, width, height, cache); // WebGL で描く
 ```
 
 ## AI の道具（WebMCP）
 
-Kiriko の操作は一通り、AI が呼べる道具（ツール）になっています。WebMCP に対応したブラウザでは、ページを開くと `document.modelContext.registerTool` で登録されます。WebMCP は W3C Web Machine Learning CG の草案です（[仕様](https://webmachinelearning.github.io/webmcp/)）。2026年12月の時点で使えるのは、Chrome の実験的な機能のフラグかオリジントライアルのときだけです。対応していないブラウザ（今のスマートフォンを含む）では何も登録せず、画面の操作は変わりません。
+Web2D Rig の操作は一通り、AI が呼べる道具（ツール）になっています。WebMCP に対応したブラウザでは、ページを開くと `document.modelContext.registerTool` で登録されます。WebMCP は W3C Web Machine Learning CG の草案です（[仕様](https://webmachinelearning.github.io/webmcp/)）。2026年12月の時点で使えるのは、Chrome の実験的な機能のフラグかオリジントライアルのときだけです。対応していないブラウザ（今のスマートフォンを含む）では何も登録せず、画面の操作は変わりません。
 
-WebMCP が無くても、どのブラウザでも `window.kiriko.call(名前, 入力)` で同じ道具を呼べます。道具の一覧は `window.kiriko.tools` にあります。Playwright やブラウザを操作する AI からも、そのまま使えます。
+WebMCP が無くても、どのブラウザでも `window.web2dRig.call(名前, 入力)` で同じ道具を呼べます。道具の一覧は `window.web2dRig.tools` にあります。Playwright やブラウザを操作する AI からも、そのまま使えます。
 
 ```js
-await kiriko.call("add_image", { url: "body.png" });
-await kiriko.call("add_part", { auto_at: [150, 130], name: "胴" });        // 透明な背景の画像なら輪郭を自動でとる
-await kiriko.call("add_bone", { name: "spine", x: 150, y: 220, tip_x: 150, tip_y: 50 });
-await kiriko.call("set_keys", { keys: [{ kind: "bone", target: "spine", channel: "rot", time: 0.5, value: 0.2, ease: "inout" }] });
-await kiriko.call("render_frame", { time: 0.25 });                         // 見た目を PNG で確かめる
+await web2dRig.call("add_image", { url: "body.png" });
+await web2dRig.call("add_part", { auto_at: [150, 130], name: "胴" });        // 透明な背景の画像なら輪郭を自動でとる
+await web2dRig.call("add_bone", { name: "spine", x: 150, y: 220, tip_x: 150, tip_y: 50 });
+await web2dRig.call("set_keys", { keys: [{ kind: "bone", target: "spine", channel: "rot", time: 0.5, value: 0.2, ease: "inout" }] });
+await web2dRig.call("render_frame", { time: 0.25 });                         // 見た目を PNG で確かめる
 ```
 
 | 道具 | 何をするか |
 |---|---|
 | `get_project_summary` | 今のプロジェクトの一覧（画像・部品・骨・パラメータ・格子・アニメの id と名前・位置）と、今のモード・時刻・選択 |
-| `get_project_json` | プロジェクト全体の JSON（ツールの保存形式 kiriko-project） |
-| `get_export_json` | 書き出しの character.json（kiriko-export）の中身 |
+| `get_project_json` | プロジェクト全体の JSON（ツールの保存形式 web2d-rig-project） |
+| `get_export_json` | 書き出しの character.json（web2d-rig-export）の中身 |
 | `render_frame` | キャラクターを1コマ描いた PNG（白い背景）を data URL で返す |
 | `new_project` | 新しい空のプロジェクトにする（今のプロジェクトは消える） |
 | `open_project` | プロジェクトを開く（JSON か URL。.chara.json と書き出した zip） |
@@ -104,8 +104,8 @@ await kiriko.call("render_frame", { time: 0.25 });                         // �
   - `js/render.js` WebGL の描画 / `js/textures.js` 画像の読み込みと部品の切り抜き
   - `js/psd.js` PSD / `js/export.js` 書き出しの JSON と説明 / `js/zip.js`・`js/unzip.js` ZIP / `js/store.js` 自動保存
   - `js/main.js` 画面と操作
-  - `js/agent.js` AI の道具（WebMCP と window.kiriko）
-  - `player/kiriko-player.js` 書き出しの再生の見本
+  - `js/agent.js` AI の道具（WebMCP と window.web2dRig）
+  - `player/web2d-rig-player.js` 書き出しの再生の見本
 - `tests/` 検査
 
 ## 検査と手元での実行
@@ -117,7 +117,7 @@ npm run test:agent     # AI の道具だけでキャラを作って書き出す�
 npm run serve          # http://localhost:8000/ で開く
 ```
 
-`KIRIKO_PROJECTS=a.chara.json:b.chara.json` を付けると、手元のプロジェクトでも同じ検査をします。
+`WEB2D_RIG_PROJECTS=a.chara.json:b.chara.json` を付けると、手元のプロジェクトでも同じ検査をします。
 
 ## 公開
 
@@ -125,12 +125,12 @@ npm run serve          # http://localhost:8000/ で開く
 
 ## 古いファイルとの互換
 
-2026-12-12 以前の形式名 `muscle-chara-tool`（プロジェクト）と `muscle-chara-export`（書き出し）のファイルもそのまま開けます。自動保存の場所（IndexedDB の名前）は以前のまま `muscle-chara-tool` です。
+以前の名前（Kiriko、その前の muscle-chara）のときの形式名 `kiriko-project`・`muscle-chara-tool`（プロジェクト）と `kiriko-export`・`muscle-chara-export`（書き出し）のファイルも、そのまま開けます。自動保存の場所（IndexedDB の名前）は以前のまま `muscle-chara-tool` です。
 
 ## English summary
 
-Kiriko is a no-build HTML/JavaScript tool for 2D mesh-deformation characters (similar in spirit to Spine or Live2D). Load PSD/PNG/WebP (or green-screen images), cut them into parts, build triangle meshes, add a bone hierarchy with weights, add lattice/vertex deformers driven by parameters, and animate bones, parameters, opacity and draw order with per-key easing and spring bones.
+Web2D Rig is a no-build HTML/JavaScript tool for 2D mesh-deformation characters (similar in spirit to Spine or Live2D). Load PSD/PNG/WebP (or green-screen images), cut them into parts, build triangle meshes, add a bone hierarchy with weights, add lattice/vertex deformers driven by parameters, and animate bones, parameters, opacity and draw order with per-key easing and spring bones.
 
-Export produces a zip with `character.json` (format `kiriko-export` v1) and part PNGs. The JSON is self-describing: it contains an overview, per-field documentation, and an `algorithm` section describing the exact evaluation order and formulas, plus baked samples. `web/player/kiriko-player.js` is a small reference player that renders from the export alone; `tests/pixel.mjs` checks it matches the editor's own rendering pixel by pixel.
+Export produces a zip with `character.json` (format `web2d-rig-export` v1) and part PNGs. The JSON is self-describing: it contains an overview, per-field documentation, and an `algorithm` section describing the exact evaluation order and formulas, plus baked samples. `web/player/web2d-rig-player.js` is a small reference player that renders from the export alone; `tests/pixel.mjs` checks it matches the editor's own rendering pixel by pixel.
 
 Everything runs locally in the browser; images are not uploaded anywhere. MIT License.

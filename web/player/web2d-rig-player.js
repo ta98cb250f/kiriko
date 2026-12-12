@@ -1,10 +1,10 @@
-// Kiriko の書き出し（character.json と parts/*.png）だけを読んで、キャラクターを動かして描く最小の再生プログラム。
+// Web2D Rig の書き出し（character.json と parts/*.png）だけを読んで、キャラクターを動かして描く最小の再生プログラム。
 // ツールのコードは使わない（他のエンジンへ移すときの見本と、書き出しが過不足ないことの検査を兼ねる）。
 // 計算の決まりは character.json の fields と FORMAT.md に書いたもの:
 //   1) 骨: 休みの姿勢 + キーの補間（なめらか＝不等間隔 Catmull-Rom / 直線 / キーごとの curve）。揺れ物（spring）の骨は baked の値
 //   2) 部品の頂点: 休みの頂点 → 格子デフォーマー（Catmull-Rom 双3次）→ 頂点の形 → スキニング
 //   3) 表示・描く順は段階的、不透明度は補間して 0〜1 に収める
-// 使い方: const pl = new KirikoPlayer(json); pl.frame("run", 0.25) → { parts: [{ name, verts, uvs, triangles, opacity }]（描く順） }
+// 使い方: const pl = new RigPlayer(json); pl.frame("run", 0.25) → { parts: [{ name, verts, uvs, triangles, opacity }]（描く順） }
 
 const EASE = { in: [0.42, 0, 1, 1], out: [0, 0, 0.58, 1], inout: [0.42, 0, 0.58, 1] };
 
@@ -100,9 +100,9 @@ export function latticeDisplace(d, offs, p) {
   return [x, y];
 }
 
-export class KirikoPlayer {
+export class RigPlayer {
   constructor(json) {
-    if (json.format !== "kiriko-export" && json.format !== "muscle-chara-export") throw new Error("Kiriko の character.json ではありません");
+    if (!["web2d-rig-export", "kiriko-export", "muscle-chara-export"].includes(json.format)) throw new Error("Web2D Rig の character.json ではありません");
     this.j = json;
     this.bones = json.bones; // 親が先
     this.boneIdx = Object.fromEntries(json.bones.map((b, i) => [b.name, i]));

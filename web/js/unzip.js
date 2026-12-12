@@ -1,5 +1,5 @@
 // ZIP を読む（store と deflate）。書き出した zip からプロジェクトを組み立て直す
-import { uid } from "./model.js";
+import { uid, EXPORT_FORMATS } from "./model.js";
 
 // zip のバイト列 → Map(名前 → Uint8Array)。中央ディレクトリから読む（データ記述子つきの zip にも対応）
 export async function readZip(buf) {
@@ -52,12 +52,12 @@ export function projectFromZip(files) {
   return projectFromExport(JSON.parse(dec.decode(files.get(cj))), (path) => files.get(dir + path));
 }
 
-// 書き出しの character.json（kiriko-export v1、古い muscle-chara-export も同じ）→ プロジェクト。部品ごとの PNG を1枚の素材にする
+// 書き出しの character.json（web2d-rig-export v1。古い kiriko-export・muscle-chara-export も同じ）→ プロジェクト。部品ごとの PNG を1枚の素材にする
 export function projectFromExport(ex, getFile) {
-  if (ex.format !== "kiriko-export" && ex.format !== "muscle-chara-export") throw new Error("character.json の形式が違います");
+  if (!EXPORT_FORMATS.includes(ex.format)) throw new Error("character.json の形式が違います");
   const S = ex.scale || 1;
   const proj = {
-    format: "kiriko-project", version: 1, name: ex.name || "character",
+    format: "web2d-rig-project", version: 1, name: ex.name || "character",
     images: [], parts: [], bones: [], clips: [], deformers: [], params: [], shapes: [],
     ...(ex.description ? { description: ex.description } : {}),
     settings: { exportScale: S, fps: ex.animations?.[0]?.baked?.fps || 30, meshStep: 40 },
