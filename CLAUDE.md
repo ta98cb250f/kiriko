@@ -1,5 +1,7 @@
 # Kiriko の決まりごと
 
+- 2つの柱（吉野さん 2026-12-12）を崩さない: (1) スマートフォンで扱える（新しい操作は指だけ・幅 900px 以下の画面でもできるようにし、Playwright のスマートフォンの表示で確かめる）(2) AI に任せれば環境を選ばず使える（character.json の説明と algorithm だけで再現できる。特定のエンジン専用の書き出しを足さない）。
+
 - ビルド不要の HTML + ES modules（`web/`）。依存のパッケージを足さない。`web/js/model.js` は DOM に依存させない（node で検査する）。
 - 書き出し（character.json）の形を変えたら、`web/js/export.js` の `fields`・`ALGORITHM`・`FORMAT_MD` と、再生の見本 `web/player/kiriko-player.js` を同じ変更でそろえる。character.json とPNG だけで再現できることを保つ。
 - 古い形式名（`muscle-chara-tool` / `muscle-chara-export`）のファイルも読めるようにしておく。IndexedDB の名前 `muscle-chara-tool` は変えない（公開先の origin が同じなので、以前の作業がそのまま残る）。
