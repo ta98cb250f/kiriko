@@ -119,13 +119,14 @@ export class RigPlayer {
   // 骨の世界変換。spring の骨は baked（キーに入っていない揺れを含む）を直線で補間して使う
   boneWorld(a, t) {
     const W = [];
-    const bt = a.baked && a.baked.times, fps = a.baked && a.baked.fps;
+    // コマの間隔は baked.dt（= length / round(length × fps)）。古い書き出しで dt が無ければ times から求める
+    const bt = a.baked && a.baked.times, dt = a.baked && (a.baked.dt || (bt.length > 1 ? a.length / (a.loop ? bt.length : bt.length - 1) : 1 / a.baked.fps));
     this.bones.forEach((b, i) => {
       const k = (a.keys.bones || {})[b.name] || {};
       let rot = b.rotation + evalKeys(k.rotation, t, a, 0), x = b.x + evalKeys(k.x, t, a, 0), y = b.y + evalKeys(k.y, t, a, 0), sx = evalKeys(k.scaleX, t, a, 1);
       if (b.spring && bt) {
-        const B = a.baked.bones[b.name], n = bt.length, u = a.loop ? ((t % a.length) + a.length) % a.length * fps : Math.max(0, Math.min(n - 1, t * fps));
-        const i0 = Math.min(n - 1, Math.floor(u)), i1 = a.loop ? (i0 + 1) % n : Math.min(n - 1, i0 + 1), f = u - Math.floor(u);
+        const B = a.baked.bones[b.name], n = bt.length, u = a.loop ? (((t % a.length) + a.length) % a.length) / dt : Math.max(0, Math.min(n - 1, t / dt));
+        const i0 = a.loop ? Math.floor(u) % n : Math.min(n - 1, Math.floor(u)), i1 = a.loop ? (i0 + 1) % n : Math.min(n - 1, i0 + 1), f = u - Math.floor(u);
         const lerp = (arr) => arr[i0] + (arr[i1] - arr[i0]) * f;
         let r1 = B.rotation[i1]; while (r1 - B.rotation[i0] > Math.PI) r1 -= 2 * Math.PI; while (r1 - B.rotation[i0] < -Math.PI) r1 += 2 * Math.PI;
         rot = B.rotation[i0] + (r1 - B.rotation[i0]) * f; x = lerp(B.x); y = lerp(B.y); sx = lerp(B.scaleX);

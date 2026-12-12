@@ -258,7 +258,8 @@ function playerMatches(p, S, label) {
   const pl = new RigPlayer(js), names = Object.fromEntries(js.parts.map((x, i) => [x.image, x.name]));
   let maxd = 0;
   for (const clip of p.clips) for (let i = 0; i <= 12; i++) {
-    const t = Math.round((clip.length * i / 12) * 30) / 30; // 揺れ物は baked の時刻で比べる
+    const dt = js.animations.find((x) => x.name === clip.name).baked.dt;
+    const t = Math.round((clip.length * i / 12) / dt) * dt; // 揺れ物は baked の時刻（dt おき）で比べる
     const fr = pl.frame(clip.name, t);
     const { S: Sk } = M.skinMatrices(p, M.clipPose(p, clip, t)), vals = M.paramValues(p, clip, t), st = M.clipPartState(p, clip, t);
     const want = p.parts.filter((x) => st[x.id].visible).sort((a, b) => st[a.id].z - st[b.id].z);
@@ -296,6 +297,9 @@ function playerMatches(p, S, label) {
   M.setPartKey(c, b.id, "z", 0.4, -0.5); M.setPartKey(c, b.id, "visible", 0.9, false); M.setPartKey(c, b.id, "visible", 0.05, true);
   const c2 = M.newClip("once"); c2.loop = false; c2.interp = "linear"; p.clips.push(c2);
   M.setKey(c2, "r", "rot", 0, 0); M.setKey(c2, "r", "rot", 1, 1); M.setKey(c2, "r", "x", 0.5, 20);
+  // 長さが 1/fps の整数倍でないループ（0.95 秒 × 30fps = 28.5 コマ）でも、揺れ物が再生側とずれない
+  const c3 = M.newClip("odd"); c3.length = 0.95; p.clips.push(c3);
+  for (const [t, v] of [[0, 0], [0.3, 0.8], [0.6, -0.6], [0.95, 0]]) M.setKey(c3, "r", "rot", t, v);
   playerMatches(p, 1, "small");
   playerMatches(p, 0.37, "small×0.37");
 }
