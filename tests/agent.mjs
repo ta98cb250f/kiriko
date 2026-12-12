@@ -270,7 +270,7 @@ try {
       let i = await info(); assert.ok(i.parts >= 10, JSON.stringify(i)); assert.equal(i.search, "", "URL から ?sample を消す");
       await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
       assert.equal((await info()).parts, 0);
-      await sp.click("#btnNew"); await sp.click("#btnNewSample"); await sp.waitForFunction(() => window.__app.project.parts.length > 0, null, { timeout: 30000 });
+      await sp.click("#btnNew"); await sp.click('#dlgNew button[value="walking-girl"]'); await sp.waitForFunction(() => window.__app.project.parts.length > 0, null, { timeout: 30000 });
       await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
       const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "walking-girl" }));
       assert.ok(r.parts.length >= 10);
@@ -284,7 +284,9 @@ try {
       assert.deepEqual(serrs, []);
     });
     await check("見本: 左右を向くコハクを新規・open_project・URL から開ける（スマートフォン）", async () => {
-      await sp.click("#btnNew"); await sp.click('#dlgNew button[value="kohaku"]');
+      await sp.click("#btnNew");
+      assert.deepEqual(await sp.locator("#dlgNew .choices button").evaluateAll((buttons) => buttons.map((b) => b.value)), ["walking-girl", "kohaku", "empty"]);
+      await sp.click('#dlgNew button[value="kohaku"]');
       await sp.waitForFunction(() => window.__app.project.name === "星の森のコハク");
       const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "kohaku" }));
       assert.equal(r.clips[0].name, "きょろきょろ");

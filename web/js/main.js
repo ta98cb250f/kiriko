@@ -1593,6 +1593,15 @@ $("fileProject").onchange = async (e) => {
   } catch (er) { alert("開けませんでした: " + er.message); }
 };
 $("btnSave").onclick = saveProjectFile;
+// ボタンと読み込み処理が同じ見本一覧を使う。古い HTML のボタンも置き換える。
+const sampleButtons = Object.entries(SAMPLES).map(([id, sample]) => {
+  const button = document.createElement("button");
+  button.value = id;
+  button.className = "primary";
+  button.textContent = "見本を開く: " + sample.name;
+  return button;
+});
+$("dlgNew").querySelector(".choices").replaceChildren(...sampleButtons, $("btnNewEmpty"));
 $("btnNew").onclick = () => { $("dlgNew").returnValue = ""; $("dlgNew").showModal(); };
 $("dlgNew").addEventListener("close", () => {
   const v = $("dlgNew").returnValue;
