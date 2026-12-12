@@ -105,7 +105,7 @@ export function installAgentTools(ctx) {
   tool("new_project", "新しい空のプロジェクトにする（今のプロジェクトは消える。必要なら先に get_project_json で保存）。",
     { name: { type: "string" } }, async ({ name } = {}) => { const p = M.newProject(); if (name) p.name = name; await ctx.openProject(p); return summary(); },
     { title: "新しいプロジェクト", annotations: { consequentialHint: true } });
-  tool("open_project", "プロジェクトを開く。project（web2d-rig-project の JSON）か url（.chara.json か書き出した zip）か sample（見本の名前。walking-girl＝横向きに歩く少女、kohaku＝左右を向く子ぎつね「コハク」）。今のプロジェクトは置き換わる。",
+  tool("open_project", `プロジェクトを開く。project（web2d-rig-project の JSON）か url（.chara.json か書き出した zip）か sample（見本の名前。${Object.entries(ctx.SAMPLES || {}).map(([id, s]) => id + "＝" + s.name).join("、")}）。今のプロジェクトは置き換わる。`,
     { project: { type: "object", description: "get_project_json（include_images）で得た形" }, url: { type: "string" }, sample: { type: "string", enum: Object.keys(ctx.SAMPLES || {}), description: "見本を開く（画面の「新規」→「見本を開く」と同じ）" } },
     async ({ project, url, sample } = {}) => {
       if (sample) { await ctx.openSample(sample); return summary(); }

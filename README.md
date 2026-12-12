@@ -29,6 +29,14 @@ A browser-based 2D character rigging and animation tool. It works on smartphones
 
 [Open Kohaku in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=kohaku), choose 新規 → 見本を開く: 左右を向く子ぎつね「コハク」, or pass `sample: "kohaku"` to `open_project`.
 
+### Talking VTuber “マイクロ波背景放射”
+
+<img src="samples/cmb/cmb.gif" alt="The VTuber blinks, nods and greets the audience" width="288">
+
+[Open the sample](https://ta98cb250f.github.io/web2d-rig/?sample=cmb) or choose 新規 → 見本を開く: 話すVTuber「マイクロ波背景放射」. For `open_project`, use `sample: "cmb"`.
+
+Play the nine-second greeting and compare the mouth opening (口の開き) and width (口の横幅) tracks. The editor plays the animation silently. To hear the greeting, line up [voice.wav](samples/cmb/voice.wav) with the first frame in a video editor. See [voice credits](samples/cmb/README.md).
+
 ## Two principles
 
 1. **Usable on a smartphone.** There is nothing to install. Everything from cutting parts to export works in a phone browser. On narrow screens the lists and settings collapse into drawers, two fingers pan and zoom, and on-screen buttons replace modifier keys.
@@ -153,6 +161,7 @@ Coordinates are source-image pixels (x right, y down). Angles are radians, with 
   - `js/help.js` help text and how each screenshot is taken / `help/*.jpg` annotated screenshots
   - `player/web2d-rig-player.js` reference player for the export
 - `samples/kohaku/` — fox sample (editable project and animated preview)
+- `samples/cmb/` — talking VTuber (editable project, animated preview and separate voice track)
 - `samples/walking-girl/` — sample character (parts, project, export, build script)
 - `tests/` — tests
 - `docs/README.ja.md` — Japanese README

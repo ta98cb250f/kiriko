@@ -22,6 +22,14 @@
 
 [ツールで開く](https://ta98cb250f.github.io/web2d-rig/?sample=kohaku)か、「新規」→「見本を開く: 左右を向く子ぎつね『コハク』」を選びます。AI の道具では `open_project` に `sample: "kohaku"` を指定します。
 
+### 話すVTuber「マイクロ波背景放射」
+
+<img src="../samples/cmb/cmb.gif" alt="まばたきやうなずきを交えながら挨拶するマイクロ波背景放射" width="288">
+
+[ツールで開く](https://ta98cb250f.github.io/web2d-rig/?sample=cmb)か、「新規」から「話すVTuber『マイクロ波背景放射』」を選びます。AI の道具では `open_project` に `sample: "cmb"` を指定します。
+
+9秒間の「星空のごあいさつ」を再生し、「口の開き」と「口の横幅」のキーを比べると、発音に合わせた口の形の変化を確認できます。エディタでは無音です。音声を付けるには、動画編集ソフトで [voice.wav](../samples/cmb/voice.wav) を映像の先頭に合わせます。[音声のクレジット](../samples/cmb/README.md)
+
 ## Web2D Rig の2つの柱
 
 1. **スマートフォンで扱える。** インストール不要で、スマートフォンのブラウザでも切り出し・骨・変形・アニメの編集から書き出しまでできます。狭い画面では一覧と設定を引き出しにし、2本指で移動・拡大し、修飾キーの代わりのボタンを出します。
@@ -128,6 +136,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
   - `js/help.js` 使い方の案内（画面の「?」で開く）の文と、写真の撮り方 / `help/*.jpg` 番号の印を付けた画面写真
   - `player/web2d-rig-player.js` 書き出しの再生の見本
 - `samples/kohaku/` 子ぎつねのサンプル（プロジェクト・プレビュー GIF）
+- `samples/cmb/` 話すVTuberのサンプル（プロジェクト・プレビュー GIF・別添の音声）
 - `samples/walking-girl/` サンプル（部品・プロジェクト・書き出し・組み立てのスクリプト）
 - `tests/` 検査
 - `docs/README.ja.md` この文書（日本語の README）

@@ -293,7 +293,7 @@ try {
     });
     await check("見本: 左右を向くコハクを新規・open_project・URL から開ける（スマートフォン）", async () => {
       await sp.click("#btnNew");
-      assert.deepEqual(await sp.locator("#dlgNew .choices button").evaluateAll((buttons) => buttons.map((b) => b.value)), ["walking-girl", "kohaku", "empty"]);
+      assert.deepEqual(await sp.locator("#dlgNew .choices button").evaluateAll((buttons) => buttons.map((b) => b.value)), ["walking-girl", "kohaku", "cmb", "empty"]);
       await sp.click('#dlgNew button[value="kohaku"]');
       await sp.waitForFunction(() => window.__app.project.name === "星の森のコハク");
       const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "kohaku" }));
@@ -304,6 +304,24 @@ try {
       await sp.waitForFunction(() => window.__app.project.parts.length === 0);
       await sp.goto(srv.base + "/?sample=kohaku");
       await sp.waitForFunction(() => window.web2dRig && window.__app.project.name === "星の森のコハク");
+      assert.equal((await info()).search, "");
+      assert.deepEqual(serrs, []);
+    });
+    await check("見本: 話すVTuberを新規から再生し、open_project・URL からも開ける（スマートフォン）", async () => {
+      await sp.tap("#btnNew");
+      await sp.tap('#dlgNew button[value="cmb"]');
+      await sp.waitForFunction(() => document.querySelector("#projName").value === "マイクロ波背景放射");
+      await sp.tap("#btnPlay");
+      await sp.waitForFunction(() => window.__app.playing && window.__app.time > 0.5);
+      await sp.tap("#btnPlay");
+      const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "cmb" }));
+      assert.equal(r.clips[0].name, "星空のごあいさつ");
+      assert.equal(r.clips[0].length, 9);
+      for (const name of ["口の開き", "口の横幅"]) assert.ok(r.params.some((p) => p.name === name));
+      await sp.tap("#btnNew"); await sp.tap("#btnNewEmpty");
+      await sp.waitForFunction(() => window.__app.project.parts.length === 0);
+      await sp.goto(srv.base + "/?sample=cmb");
+      await sp.waitForFunction(() => window.web2dRig && window.__app.project.name === "マイクロ波背景放射");
       assert.equal((await info()).search, "");
       assert.deepEqual(serrs, []);
     });
