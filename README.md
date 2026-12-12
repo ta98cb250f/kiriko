@@ -122,6 +122,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                       // ch
 | `set_keys` | Sets many keys at once: bones, parameters, opacity, draw order and deforms, each with optional easing |
 | `delete_keys` | Deletes keys |
 | `copy_keys` | Copies every key at one time (bones, parameters, parts and deforms, with easing) to other times or another animation |
+| `simplify_keys` | Thins out bone and parameter keys while the motion stays within a tolerance (px), refitting the remaining keys. `same_times` keeps keys at the same times for every bone |
 | `get_pose` | Returns bone values, parameter values and part states for an animation at a given time (optionally with spring motion) |
 | `delete_item` | Deletes a part, bone, image, parameter, lattice or animation, along with its keys, shapes and weights |
 | `set_view` | Changes what the screen shows (mode, animation, time, selection). For humans watching; data is unchanged |

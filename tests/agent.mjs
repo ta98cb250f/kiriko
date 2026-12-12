@@ -265,7 +265,7 @@ try {
     const sp = await sctx.newPage(); const serrs = [];
     sp.on("pageerror", (e) => serrs.push(e.message)); sp.on("dialog", (d) => d.accept());
     const info = () => sp.evaluate(() => ({ name: window.__app.project.name, parts: window.__app.project.parts.length, search: location.search }));
-    await check("見本: ?sample=walking-girl・新規→見本を開く・open_project の sample で開ける（スマートフォン）", async () => {
+    await check("見本: ?sample=walking-girl・新規→見本を開く・open_project の sample で開ける、simplify_keys を呼べる（スマートフォン）", async () => {
       await sp.goto(srv.base + "/?sample=walking-girl"); await sp.waitForFunction(() => window.web2dRig && window.__app.project.parts.length > 0, null, { timeout: 30000 });
       let i = await info(); assert.ok(i.parts >= 10, JSON.stringify(i)); assert.equal(i.search, "", "URL から ?sample を消す");
       await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
@@ -274,6 +274,8 @@ try {
       await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
       const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "walking-girl" }));
       assert.ok(r.parts.length >= 10);
+      const k = await sp.evaluate(() => window.web2dRig.call("simplify_keys", { tolerance: 8, same_times: true }));
+      assert.ok(k.keys_after <= k.keys_before && k.key_times > 3, JSON.stringify(k));
       assert.deepEqual(serrs, []);
     });
   } finally { await sctx.close(); }

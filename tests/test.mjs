@@ -354,4 +354,20 @@ for (const file of EXTRA_PROJECTS) {
   assert.deepEqual(c.parts.a.z, [{ t: 0, v: 1 }]);
   assert.equal(M.copyFrameKeys(c, 0.33).count, 0);
 }
+// キーを減らす: 毎コマのなめらかなキー → 少ないキーで、骨の先のずれが許す量以内。緩急のあるチャンネルは変えない
+for (const together of [false, true]) {
+  const p = M.newProject();
+  const b1 = { id: "b1", name: "a", parent: null, x: 0, y: 0, rot: 0, length: 100 }, b2 = { id: "b2", name: "b", parent: "b1", x: 100, y: 0, rot: 0, length: 100 };
+  p.bones.push(b1, b2);
+  const c = M.newClip("c"); c.length = 2; p.clips.push(c);
+  for (let i = 0; i <= 60; i++) { const t = i / 30; M.setKey(c, "b1", "rot", t, 0.4 * Math.sin(Math.PI * t)); M.setKey(c, "b2", "rot", t, 0.3 * Math.sin(2 * Math.PI * t)); }
+  c.tracks.b2.x = [{ t: 0, v: 0 }, { t: 0.5, v: 5, ease: "in" }, { t: 1, v: 0 }, { t: 1.5, v: 1 }];
+  const tip = (cl, t) => { const W = M.poseWorld(p, M.clipPoseKeys(p, cl, t)); return [W.b2[0] * 100 + W.b2[4], W.b2[1] * 100 + W.b2[5]]; };
+  const orig = JSON.parse(JSON.stringify(c)), r = M.simplifyClip(p, c, { tol: 1, together });
+  assert.ok(r.after < r.before / 3, `${r.before} → ${r.after}`);
+  assert.equal(c.tracks.b2.x.length, 4, "緩急のあるチャンネルは変えない");
+  let e = 0; for (let i = 0; i <= 200; i++) { const t = i / 100, a = tip(orig, t), b = tip(c, t); e = Math.max(e, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+  assert.ok(e <= 1.01, "ずれ " + e);
+  if (together) assert.deepEqual(c.tracks.b1.rot.map((k) => k.t), c.tracks.b2.rot.map((k) => k.t), "同じ時刻に残る");
+}
 console.log("ok");
