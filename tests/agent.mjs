@@ -265,7 +265,7 @@ try {
     const sp = await sctx.newPage(); const serrs = [];
     sp.on("pageerror", (e) => serrs.push(e.message)); sp.on("dialog", (d) => d.accept());
     const info = () => sp.evaluate(() => ({ name: window.__app.project.name, parts: window.__app.project.parts.length, search: location.search }));
-    await check("見本: ?sample=walking-girl・新規→見本を開く・open_project の sample で開ける、simplify_keys を呼べる（スマートフォン）", async () => {
+    await check("見本: ?sample=walking-girl・新規→見本を開く・open_project の sample で開ける、simplify_keys を呼べる、再生中にパラメータのスライダーが動く（スマートフォン）", async () => {
       await sp.goto(srv.base + "/?sample=walking-girl"); await sp.waitForFunction(() => window.web2dRig && window.__app.project.parts.length > 0, null, { timeout: 30000 });
       let i = await info(); assert.ok(i.parts >= 10, JSON.stringify(i)); assert.equal(i.search, "", "URL から ?sample を消す");
       await sp.click("#btnNew"); await sp.click("#btnNewEmpty"); await sp.waitForTimeout(300);
@@ -279,6 +279,14 @@ try {
         const b = await C("pull_points", { part: "スカート", points: [40], dx: 10, radius: 0, clip: "歩き", time: 0.5 });
         return { a, b }; });
       assert.ok(pp.a.moved > 5 && pp.a.selected === 1, JSON.stringify(pp.a)); assert.equal(pp.b.moved, 1);
+      // 再生中もアニメのパラメータのスライダーが今の値に合わせて動く
+      await sp.evaluate(() => window.web2dRig.call("set_view", { mode: "anim", clip: "歩き", time: 0 }));
+      await sp.click("#btnPlay");
+      const seen = [];
+      for (let n = 0; n < 4; n++) { await sp.waitForTimeout(250); seen.push(await sp.evaluate(async () => { const M = await import("/js/model.js"), a = window.__app, q = a.project.params.find((x) => x.name === "スカート前"), l = document.querySelector(`#props label.slider[data-param="${q.id}"] input`); return { ui: +l.value, now: M.paramValues(a.project, a.project.clips[0], a.time)[q.id] }; })); }
+      await sp.click("#btnPlay");
+      assert.ok(new Set(seen.map((x) => x.ui.toFixed(2))).size >= 2, "再生中にスライダーが動かない " + JSON.stringify(seen));
+      for (const x of seen) assert.ok(Math.abs(x.ui - x.now) < 3, JSON.stringify(x));
       const k = await sp.evaluate(() => window.web2dRig.call("simplify_keys", { tolerance: 8, same_times: true }));
       assert.ok(k.keys_after <= k.keys_before && k.key_times > 3, JSON.stringify(k));
       assert.deepEqual(serrs, []);
