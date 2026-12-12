@@ -259,7 +259,7 @@ try {
     });
   } finally { await real.close(); }
 
-  // 見本（歩く少女）: ?sample=、「新規」→「見本を開く」、道具 open_project の sample
+  // 見本: ?sample=、「新規」→「見本を開く」、道具 open_project の sample
   const sctx = await browser.newContext(devices["iPhone 13"]);
   try {
     const sp = await sctx.newPage(); const serrs = [];
@@ -281,6 +281,20 @@ try {
       assert.ok(pp.a.moved > 5 && pp.a.selected === 1, JSON.stringify(pp.a)); assert.equal(pp.b.moved, 1);
       const k = await sp.evaluate(() => window.web2dRig.call("simplify_keys", { tolerance: 8, same_times: true }));
       assert.ok(k.keys_after <= k.keys_before && k.key_times > 3, JSON.stringify(k));
+      assert.deepEqual(serrs, []);
+    });
+    await check("見本: 左右を向くコハクを新規・open_project・URL から開ける（スマートフォン）", async () => {
+      await sp.click("#btnNew"); await sp.click('#dlgNew button[value="kohaku"]');
+      await sp.waitForFunction(() => window.__app.project.name === "星の森のコハク");
+      const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "kohaku" }));
+      assert.equal(r.clips[0].name, "きょろきょろ");
+      assert.equal(r.clips[0].length, 6);
+      assert.equal(r.clips[0].loop, true);
+      await sp.click("#btnNew"); await sp.click("#btnNewEmpty");
+      await sp.waitForFunction(() => window.__app.project.parts.length === 0);
+      await sp.goto(srv.base + "/?sample=kohaku");
+      await sp.waitForFunction(() => window.web2dRig && window.__app.project.name === "星の森のコハク");
+      assert.equal((await info()).search, "");
       assert.deepEqual(serrs, []);
     });
   } finally { await sctx.close(); }

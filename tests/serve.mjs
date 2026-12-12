@@ -11,6 +11,7 @@ const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/jav
 
 export async function serveWeb() {
   const server = createServer((req, res) => {
+    if (req.url === "/favicon.ico") { res.writeHead(204); res.end(); return; }
     // 公開先と同じく samples/ はリポジトリの samples/ を返す（Pages のワークフローが web/samples へ写す）
     const pathname = decodeURIComponent(new URL(req.url, "http://x").pathname), root = pathname.startsWith("/samples/") ? join(web, "..") : web;
     const path = join(root, pathname.replace(/\/$/, "/index.html"));
