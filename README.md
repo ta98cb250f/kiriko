@@ -1,6 +1,6 @@
 # Web2D Rig
 
-English | [日本語](docs/README.ja.md)
+English | [Japanese](docs/README.ja.md)
 
 A browser-based 2D character rigging and animation tool. It works on smartphones, and its export describes itself well enough that any AI can reimplement playback for any engine. You cut parts from images or PSD files, add meshes, bones and deformers, animate them, and export a portable zip (PNG + JSON). It is plain HTML and JavaScript with no build step and no server, so your images never leave the browser.
 
@@ -19,23 +19,23 @@ A browser-based 2D character rigging and animation tool. It works on smartphones
 - The skirt uses a lattice deformer. The ponytail and ribbon are spring bones.
 - The leg motion follows measured human walking curves.
 
-[Open it in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=walking-girl) with no download, or choose New (新規) → Open sample (見本を開く) in the tool. The AI tool `open_project` takes `sample: "walking-girl"`.
+[Open it in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=walking-girl) with no download, or press New in the tool and pick the walking girl under Open sample. The AI tool `open_project` takes `sample: "walking-girl"`.
 
 ### Kohaku the fox
 
 <img src="samples/kohaku/kohaku.gif" alt="Kohaku blinks and turns left and right" width="200">
 
-[Kohaku](samples/kohaku/) looks left and right in a six-second loop. In the animation timeline, compare the gaze (目線) and head turn (顔の向き) tracks to see how the eyes lead the head. The blink (まばたき) track works together with eyelid opacity.
+[Kohaku](samples/kohaku/) looks left and right in a six-second loop. In the animation timeline, compare the gaze and head turn tracks to see how the eyes lead the head. The blink track works together with eyelid opacity.
 
-[Open Kohaku in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=kohaku), choose 新規 → 見本を開く: 左右を向く子ぎつね「コハク」, or pass `sample: "kohaku"` to `open_project`.
+[Open Kohaku in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=kohaku), or press New and pick Kohaku under Open sample, or pass `sample: "kohaku"` to `open_project`.
 
-### Talking VTuber “マイクロ波背景放射”
+### Talking VTuber “Cosmic Microwave Background”
 
 <img src="samples/cmb/cmb.gif" alt="The VTuber blinks, nods and greets the audience" width="288">
 
-[Open the sample](https://ta98cb250f.github.io/web2d-rig/?sample=cmb) or choose 新規 → 見本を開く: 話すVTuber「マイクロ波背景放射」. For `open_project`, use `sample: "cmb"`.
+[Open the sample](https://ta98cb250f.github.io/web2d-rig/?sample=cmb) or press New and pick the talking VTuber under Open sample. For `open_project`, use `sample: "cmb"`.
 
-Play the nine-second greeting and compare the mouth opening (口の開き) and width (口の横幅) tracks. The editor plays the animation silently. To hear the greeting, line up [voice.wav](samples/cmb/voice.wav) with the first frame in a video editor. See [voice credits](samples/cmb/README.md).
+Play the nine-second greeting and compare the mouth opening and mouth width tracks. The editor plays the animation silently. To hear the greeting, line up [voice.wav](samples/cmb/voice.wav) with the first frame in a video editor. See [voice credits](samples/cmb/README.md).
 
 ## Two principles
 
@@ -67,12 +67,12 @@ Load images → cut parts → layout and draw order → mesh → bones → weigh
   - Keys for bone rotation, position and stretch, parameters, part opacity and draw order.
   - Per-key easing: linear, step, ease in/out, or cubic Bézier.
   - Spring bones whose motion depends only on time, so any frame can be computed on its own.
-  - The top row of the timeline (全キー, "all keys") selects, moves, deletes, copies and pastes every key at a given time.
+  - The top row of the timeline ("all keys") selects, moves, deletes, copies and pastes every key at a given time.
 - **Help**: the "?" buttons around the screen open a short guide with annotated screenshots.
 - **Saving**:
   - Work is autosaved in the browser (IndexedDB).
-  - Save (保存) writes a portable `.chara.json`.
-  - Open (開く) reads `.chara.json` files and exported zips.
+  - Save writes a portable `.chara.json`.
+  - Open reads `.chara.json` files and exported zips.
 
 ## Export (zip)
 
