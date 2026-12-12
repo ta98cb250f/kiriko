@@ -1,5 +1,5 @@
 {
-  "name": "kiriko",
+  "name": "web2d-rig",
   "private": true,
   "description": "Browser-based 2D character rigging and animation tool (no build step)",
   "license": "MIT",

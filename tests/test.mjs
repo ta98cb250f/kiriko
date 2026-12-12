@@ -1,5 +1,5 @@
-// Kiriko の計算の検査: node tests/test.mjs
-// KIRIKO_PROJECTS=a.chara.json:b.chara.json を付けると、手元のプロジェクトでも書き出しの組み立て直しと再生の見本の一致を調べる
+// Web2D Rig の計算の検査: node tests/test.mjs
+// WEB2D_RIG_PROJECTS=a.chara.json:b.chara.json を付けると、手元のプロジェクトでも書き出しの組み立て直しと再生の見本の一致を調べる
 import assert from "node:assert/strict";
 import * as G from "../web/js/geom.js";
 import * as M from "../web/js/model.js";
@@ -9,11 +9,11 @@ import { makeZip } from "../web/js/zip.js";
 import { readZip, projectFromZip, projectFromExport } from "../web/js/unzip.js";
 import { readFileSync, existsSync } from "node:fs";
 import { readPsd } from "../web/js/psd.js";
-import { KirikoPlayer } from "../web/player/kiriko-player.js";
+import { RigPlayer } from "../web/player/web2d-rig-player.js";
 import { outlineOfAlpha } from "../web/js/trace.js";
 import { deflateRawSync } from "node:zlib";
 
-const EXTRA_PROJECTS = (process.env.KIRIKO_PROJECTS || "").split(":").filter(Boolean);
+const EXTRA_PROJECTS = (process.env.WEB2D_RIG_PROJECTS || "").split(":").filter(Boolean);
 
 // 輪郭の自動取得: L字の画素の外周
 {
@@ -117,7 +117,7 @@ const EXTRA_PROJECTS = (process.env.KIRIKO_PROJECTS || "").split(":").filter(Boo
   assert.deepEqual([...m2.keys()], ["top/character.json", "top/big.txt"]);
   assert.equal(m2.get("top/big.txt").length, 1000);
   // project.chara.json があればそれを優先
-  const pj = { format: "kiriko-project", name: "z" };
+  const pj = { format: "web2d-rig-project", name: "z" };
   assert.equal(projectFromZip(new Map([["character.json", enc.encode("{}")], ["project.chara.json", enc.encode(JSON.stringify(pj))]])).name, "z");
 }
 // 古い zip（character.json と部品の PNG だけ）から組み立て直したプロジェクトが同じ動きになる
@@ -255,7 +255,7 @@ function playerMatches(p, S, label) {
   const tex = {};
   for (const part of p.parts) { const bb = M.bboxOf(part.mesh.verts); tex[part.id] = { path: `parts/${part.id}.png`, origin: [Math.floor(bb.minX) - 2, Math.floor(bb.minY) - 2], w: Math.ceil(bb.w) + 4, h: Math.ceil(bb.h) + 4 }; }
   const js = JSON.parse(JSON.stringify(exportJson(p, tex, { scale: S, fps: 30 })));
-  const pl = new KirikoPlayer(js), names = Object.fromEntries(js.parts.map((x, i) => [x.image, x.name]));
+  const pl = new RigPlayer(js), names = Object.fromEntries(js.parts.map((x, i) => [x.image, x.name]));
   let maxd = 0;
   for (const clip of p.clips) for (let i = 0; i <= 12; i++) {
     const t = Math.round((clip.length * i / 12) * 30) / 30; // 揺れ物は baked の時刻で比べる
@@ -318,5 +318,20 @@ for (const file of EXTRA_PROJECTS) {
   for (let y = 5; y < 15; y++) { for (let x = 2; x < 10; x++) al[y * w + x] = 255; for (let x = 20; x < 30; x++) al[y * w + x] = 255; }
   const o = outlineOfAlpha(al, w, h);
   for (let y = 5; y < 15; y++) for (const x of [2, 9, 20, 29]) { let c = false; for (let i = 0, j = o.length - 1; i < o.length; j = i++) { const [xi, yi] = o[i], [xj, yj] = o[j]; if ((yi > y + 0.5) !== (yj > y + 0.5) && x + 0.5 < ((xj - xi) * (y + 0.5 - yi)) / (yj - yi) + xi) c = !c; } assert.ok(c, `(${x},${y}) が輪郭の外`); }
+}
+// 古い名前（Kiriko・muscle-chara）の形式のファイルも読める
+{
+  assert.equal(M.newProject().format, "web2d-rig-project");
+  for (const f of ["kiriko-project", "muscle-chara-tool"]) assert.ok(M.PROJECT_FORMATS.includes(f));
+  const p = M.newProject(); const im = { id: "i1", name: "x", src: "", w: 100, h: 100 }; p.images.push(im);
+  const part = M.makePart(p, im, [[10, 10], [60, 10], [60, 60], [10, 60]], "a"); p.parts.push(part);
+  const js = JSON.parse(JSON.stringify(exportJson(p, { [part.id]: { path: "parts/a.png", origin: [8, 8], w: 54, h: 54 } }, { scale: 1, fps: 30 })));
+  assert.equal(js.format, "web2d-rig-export"); assert.equal(js.generator.name, "Web2D Rig");
+  for (const f of ["kiriko-export", "muscle-chara-export"]) {
+    const q = projectFromExport({ ...js, format: f }, () => new Uint8Array([137, 80, 78, 71]));
+    assert.equal(q.parts.length, 1);
+    assert.ok(new RigPlayer({ ...js, format: f }));
+  }
+  assert.throws(() => projectFromExport({ ...js, format: "other" }, () => new Uint8Array()));
 }
 console.log("ok");
