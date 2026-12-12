@@ -6,6 +6,8 @@
 //   （Playwright やブラウザ操作の AI から使うため。WebMCP が無い環境でも AI に任せられるようにする）。
 // 座標: 素材の画像の画素と同じ（x 右、y 下）。角度はラジアンで、正は画面で時計回り。時刻は秒。
 
+import { HELP_TOPICS } from "./help.js";
+
 const EASES = ["linear", "step", "in", "out", "inout"];
 const easeSchema = {
   description: "このキーから次のキーまでの緩急。linear 直線、step 次のキーまで止める、in ゆっくり出る、out ゆっくり止まる、inout 両方、[x1,y1,x2,y2] 3次ベジェ（CSS の cubic-bezier と同じ）。省くとアニメの補間（なめらか/直線）",
@@ -312,6 +314,15 @@ export function installAgentTools(ctx) {
       if (want("deform")) for (const key of Object.keys(c.deforms || {})) if (!target || (kind === "deform" && key === `${target_kind}:${(target_kind === "deformer" ? deformer(target) : part(target)).id}`)) c.deforms[key] = keep(c.deforms[key]);
       return after({ clip: c.id, deleted: n });
     }, { title: "キーを消す" });
+  tool("copy_keys", "ある時刻の全部のキー（骨・パラメータ・部品・変形、緩急も）を、別の時刻（いくつでも）や別のアニメへ写す。写し先の同じ時刻・同じ対象のキーは上書きし、写し元にキーの無い対象は変えない。画面の「キーを写す」「貼る」と同じ。",
+    { clip: { type: "string", description: "写し元のアニメ（省くと今のアニメ）" }, time: { type: "number", description: "写し元の時刻（キーのある時刻）" },
+      to_time: { anyOf: [{ type: "number" }, { type: "array", items: { type: "number" }, minItems: 1 }], description: "写し先の時刻（配列で複数）" }, to_clip: { type: "string", description: "写し先のアニメ（省くと写し元と同じ）" } },
+    async ({ clip: ref, time, to_time, to_clip } = {}) => {
+      const c = clip(ref), d = to_clip ? clip(to_clip) : c, data = M.copyFrameKeys(c, time);
+      if (!data.count) throw new Error(`時刻 ${time} にキーがありません`);
+      let n = 0; for (const t of [].concat(to_time)) n += M.pasteFrameKeys(d, data, t);
+      return after({ clip: d.id, copied: data.count, pasted: n });
+    }, { title: "キーを写す", required: ["time", "to_time"] });
   tool("get_pose", "あるアニメのある時刻の、骨ごとの値（休みからのずれ rot・x・y・sx。physics で揺れ物を含める）とパラメータの値・部品の表示状態を返す。",
     { clip: { type: "string" }, time: { type: "number" }, physics: { type: "boolean", description: "揺れ物の揺れを含める（既定 true）" } },
     async ({ clip: ref, time, physics = true } = {}) => {
@@ -363,6 +374,14 @@ export function installAgentTools(ctx) {
       if (fit) ctx.fitView();
       return { mode: app.mode, time: app.time, selected: { ...app.sel } };
     }, { title: "表示を変える" });
+
+  tool("get_help", "画面の使い方の案内（人向けの説明）。topic を省くと項目の一覧（id・題）、topic を指すとその項目の説明・手順・補足と、印の付いた画面写真の URL。人に操作を説明するときや、画面の操作の意味を知りたいときに。",
+    { topic: { type: "string", enum: HELP_TOPICS.map((t) => t.id) } },
+    async ({ topic } = {}) => {
+      if (!topic) return { topics: HELP_TOPICS.map((t) => ({ id: t.id, title: t.title, lead: t.lead })) };
+      const t = HELP_TOPICS.find((x) => x.id === topic); if (!t) throw new Error("案内の項目が無い: " + topic);
+      return { id: t.id, title: t.title, lead: t.lead, steps: t.steps, tips: t.tips || [], image: t.shot ? new URL(`help/${t.id}.jpg`, location.href).href : null };
+    }, { title: "使い方の案内", annotations: RO });
 
   // ================= 書き出し =================
   tool("export_zip", "書き出しの zip（character.json・parts/*.png・FORMAT.md・project.chara.json、選べば sprites/）を作る。download で保存のダイアログ（ダウンロード）、return_base64 で zip の中身を base64 で返す。",

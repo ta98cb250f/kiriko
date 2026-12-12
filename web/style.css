@@ -181,3 +181,39 @@ header, main, footer, #viewport { min-width: 0; }
   #props label.slider { grid-template-columns: minmax(0, 1fr) minmax(48px, 1.3fr) 34px; gap: 4px; }
   #props label.slider .mono { font-size: 11px; text-align: right; }
 }
+
+/* 「?」ボタン（その場所の案内を開く） */
+button.q { width: 22px; height: 22px; min-height: 22px; padding: 0; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 1; color: var(--accent); background: var(--accent-soft); border: 1px solid rgba(138, 162, 255, .35); vertical-align: middle; flex: none; }
+button.q:hover { background: rgba(138, 162, 255, .28); color: #fff; }
+aside h3 > span { display: inline-flex; align-items: center; gap: 6px; }
+#modbar button.q { width: auto; height: auto; min-height: 28px; padding: 4px 11px; border-radius: 999px; background: rgba(101, 130, 245, .28); border-color: var(--accent-line); color: #fff; }
+.dlg-title { display: flex; align-items: center; gap: 8px; }
+
+/* 案内のダイアログ */
+dialog.guide { width: min(760px, calc(100vw - 16px)); max-width: none; max-height: calc(100dvh - 16px); padding: 0; display: none; flex-direction: column; overflow: hidden; }
+dialog.guide[open] { display: flex; }
+.guide-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 8px; }
+.guide-head h3 { margin: 0; flex: 1; font-size: 17px; }
+button.icon { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: transparent; border-color: transparent; color: var(--muted); font-size: 15px; }
+button.icon:hover { background: var(--raise); color: var(--text); }
+#guideNav { display: flex; gap: 6px; padding: 0 16px 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); flex: none; }
+#guideNav button { flex: none; border-radius: 999px; padding: 4px 12px; background: var(--raise); color: #c9cfdc; border-color: var(--line-2); }
+#guideNav button.active { background: var(--accent-soft); border-color: var(--accent-line); color: #fff; }
+.guide-body { overflow-y: auto; padding: 14px 16px; flex: 1; min-height: 0; }
+.guide-body .lead { margin: 0 0 12px; font-size: 14px; color: var(--text); }
+.guide-body figure { margin: 0 0 14px; }
+.guide-body figure img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line-2); box-shadow: var(--shadow); background: var(--bg); }
+.guide-body figcaption { margin-top: 6px; font-size: 11px; color: var(--muted); }
+.guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.guide-steps li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; font-size: 14px; line-height: 1.6; color: #d7dbe6; }
+.badge { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(180deg, #ffb86b, #f08a3c); color: #1b1206; font-weight: 800; font-size: 13px; box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
+.guide-tips { margin: 14px 0 0; padding: 10px 12px 10px 28px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--muted); font-size: 13px; }
+.guide-tips li + li { margin-top: 4px; }
+.guide-foot { display: flex; gap: 8px; padding: 10px 16px 14px; border-top: 1px solid var(--line); flex: none; }
+.guide-foot button { min-height: 36px; padding: 6px 14px; }
+@media (max-width: 900px) {
+  button.q { width: 28px; height: 28px; min-height: 28px; font-size: 13px; }
+  #modbar button.q { min-height: 36px; padding: 7px 14px; }
+  .guide-steps li { font-size: 15px; }
+  dialog.guide { width: calc(100vw - 8px); max-height: calc(100dvh - 8px); border-radius: 12px; }
+}
