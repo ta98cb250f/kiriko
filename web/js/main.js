@@ -462,6 +462,9 @@ function nearPoint(p, pts, px = 7) {
 // ---------- 入力 ----------
 let drag = null, mouseWorld = null, brushPos = null, boneDraft = null, spaceDown = false;
 ov.addEventListener("contextmenu", (e) => e.preventDefault());
+// 描く画面・タイムライン・ボタンの上では文字の選択を始めない（CSS の user-select が効かない古い Safari 向け）
+document.addEventListener("selectstart", (e) => { const t = e.target instanceof Element ? e.target : e.target?.parentElement; if (!t || !t.closest("input, textarea, select, .guide-body")) e.preventDefault(); });
+$("tlCanvas").addEventListener("contextmenu", (e) => e.preventDefault());
 ov.addEventListener("wheel", (e) => {
   e.preventDefault();
   const v = curView(), r = ov.getBoundingClientRect();
