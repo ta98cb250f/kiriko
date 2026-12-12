@@ -1,6 +1,6 @@
 # Web2D Rig
 
-English | [Japanese](docs/README.ja.md)
+English | [日本語](docs/README.ja.md)
 
 A browser-based 2D character rigging and animation tool. It works on smartphones, and its export describes itself well enough that any AI can reimplement playback for any engine. You cut parts from images or PSD files, add meshes, bones and deformers, animate them, and export a portable zip (PNG + JSON). It is plain HTML and JavaScript with no build step and no server, so your images never leave the browser.
 
