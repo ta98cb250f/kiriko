@@ -1,0 +1,176 @@
+// AI の道具（WebMCP）の検査: node tests/agent.mjs   （Playwright と Chromium が要る）
+// 1. WebMCP のあるブラウザ: 偽の document.modelContext を入れ、全部の道具が名前・説明・JSON Schema 付きで登録されることを見る。
+//    登録された execute だけを使って（画面は触らずに）見本と同じキャラを一から作り、書き出し、再生の見本で読めることを確かめる。
+// 2. WebMCP のないスマートフォン: 登録はせず、エラーも出ず、画面の操作は今までどおり。window.kiriko からは同じ道具を呼べる。
+// 3. 本物の WebMCP（Chromium の実験的な機能を有効にして起動。無い版なら飛ばす）: getTools と executeTool で、AI のクライアントと同じ道筋で呼ぶ。
+import assert from "node:assert/strict";
+import { samplePng } from "./sample_project.mjs";
+import { serveWeb, playwright } from "./serve.mjs";
+import { KirikoPlayer } from "../web/player/kiriko-player.js";
+
+const { chromium, devices } = playwright();
+const srv = await serveWeb();
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const pngUrl = "data:image/png;base64," + samplePng().bytes.toString("base64");
+let failed = false;
+const check = async (label, fn) => { try { await fn(); console.log("ok", label); } catch (e) { failed = true; console.log("NG", label, "\n ", e.message); } };
+
+try {
+  // ---------- 1. WebMCP のあるブラウザ ----------
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(() => {
+    window.__tools = new Map(); window.__aborted = false;
+    Object.defineProperty(document, "modelContext", { configurable: true, value: {
+      registerTool(def, opts) {
+        if (window.__tools.has(def.name)) throw new Error("同じ名前: " + def.name);
+        window.__tools.set(def.name, def);
+        opts?.signal?.addEventListener("abort", () => { window.__aborted = true; window.__tools.delete(def.name); });
+        return Promise.resolve();
+      } } });
+    // AI のクライアントと同じく、登録された execute を名前で呼ぶ（結果は JSON の文字列にして返す）
+    window.__call = async (name, input) => JSON.parse(JSON.stringify(await window.__tools.get(name).execute(input, { signal: new AbortController().signal })));
+  });
+  const page = await ctx.newPage(), errs = [];
+  page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+  await page.goto(srv.base + "/"); await page.waitForFunction(() => window.kiriko && window.kiriko.webmcp);
+  const call = (name, input = {}) => page.evaluate(([n, i]) => window.__call(n, i), [name, input]);
+
+  await check("全部の道具が登録される（名前・説明・JSON Schema）", async () => {
+    const reg = await page.evaluate(() => [...window.__tools.values()].map((d) => ({ name: d.name, description: d.description, schema: d.inputSchema, ro: d.annotations?.readOnlyHint ?? false, exec: typeof d.execute })));
+    const listed = await page.evaluate(() => window.kiriko.tools.map((t) => t.name));
+    assert.deepEqual(reg.map((r) => r.name).sort(), listed.sort());
+    assert.ok(reg.length >= 25, `道具の数 ${reg.length}`);
+    for (const r of reg) {
+      assert.match(r.name, /^[a-z_]+$/); assert.ok(r.description.length > 10, r.name); assert.equal(r.exec, "function");
+      assert.equal(r.schema.type, "object", r.name); assert.equal(typeof r.schema.properties, "object", r.name);
+    }
+    for (const n of ["get_project_summary", "get_project_json", "get_export_json", "render_frame", "get_mesh", "get_pose"]) assert.ok(reg.find((r) => r.name === n).ro, n + " は readOnlyHint");
+  });
+
+  let s;
+  await check("道具だけでキャラを一から作る", async () => {
+    s = await call("new_project", { name: "agent" });
+    assert.equal(s.parts.length, 0);
+    const im = await call("add_image", { data_url: pngUrl, name: "sample.png" });
+    assert.equal(im.width, 300); assert.equal(im.chroma_keyed, false); // 透過画像は緑抜きしない
+    const torso = await call("add_part", { image: im.id, auto_at: [150, 130], name: "胴" }); // 輪郭を自動で
+    assert.ok(torso.vertices > 4 && Math.abs(torso.bounds[2] - 83) < 4, JSON.stringify(torso.bounds));
+    await call("add_part", { rect: [20, 250, 180, 40], name: "腕" });
+    await call("add_part", { outline: [[220, 40], [260, 40], [260, 260], [220, 260]], name: "脚" });
+    await call("update_part", { part: "腕", x: 185, y: 60, pivot: [20, 270] });
+    await call("update_part", { part: "脚", x: 160, y: 220, pivot: [240, 40] });
+    await call("add_bone", { name: "root", x: 150, y: 220, tip_x: 150, tip_y: 50 });
+    await call("add_bone", { name: "upper", parent: "root", x: 185, y: 60, tip_x: 275, tip_y: 60 });
+    await call("add_bone", { name: "fore", parent: "upper", x: 275, y: 60, rot: 0, length: 90 });
+    await call("add_bone", { name: "thigh", parent: "root", x: 160, y: 220, tip_x: 160, tip_y: 440 });
+    await call("update_bone", { bone: "thigh", spring: { gravity: 300 } });
+    await call("set_weights", { part: "胴", mode: "rigid", bones: ["root"] });
+    await call("set_weights", { part: "腕", mode: "auto", bones: ["upper", "fore"] });
+    const w = await call("set_weights", { part: "脚", mode: "auto", bones: ["root", "thigh"] });
+    assert.deepEqual(Object.keys(w.weights).sort(), ["root", "thigh"]);
+    const q = await call("add_param", { name: "twist" });
+    const d = await call("add_deformer", { parts: ["胴"], cols: 4, rows: 4 });
+    assert.equal(d.points.length, 16);
+    await call("set_shape", { param: "twist", value: 1, target_kind: "deformer", target: d.id, offsets: { 5: [30, -10], 6: [25, 5] } });
+    await call("add_clip", { name: "run", length: 1 });
+    const mesh = await call("get_mesh", { part: "腕" });
+    const r = await call("set_keys", { clip: "run", keys: [
+      { kind: "bone", target: "root", channel: "rot", time: 0, value: 0 }, { kind: "bone", target: "root", channel: "rot", time: 0.5, value: 0.15 },
+      { kind: "bone", target: "root", channel: "x", time: 0.3, value: 12 },
+      { kind: "bone", target: "upper", channel: "rot", time: 0, value: -0.6 }, { kind: "bone", target: "upper", channel: "rot", time: 0.5, value: 0.8, ease: "inout" },
+      { kind: "bone", target: "fore", channel: "rot", time: 0, value: 0.2, ease: [0.2, 0.9, 0.3, 1] }, { kind: "bone", target: "fore", channel: "rot", time: 0.4, value: 1.2 },
+      { kind: "bone", target: "fore", channel: "sx", time: 0.6, value: 1.2 },
+      { kind: "param", target: q.id, time: 0, value: -1 }, { kind: "param", target: "twist", time: 0.5, value: 1 },
+      { kind: "deform", target: "腕", target_kind: "part", time: 0.2, value: mesh.rest_vertices.map((_, i) => [(i % 5) * 2, 0]) },
+      { kind: "deform", target: "腕", target_kind: "part", time: 0.7, value: mesh.rest_vertices.map(() => [0, 0]) },
+      { kind: "part", target: "腕", channel: "opacity", time: 0, value: 0.4 }, { kind: "part", target: "腕", channel: "opacity", time: 0.5, value: 1 },
+      { kind: "part", target: "腕", channel: "z", time: 0.6, value: -100 } ] });
+    assert.equal(r.set, 15);
+    s = await call("get_project_summary");
+    assert.deepEqual(s.parts.map((p) => p.name), ["胴", "腕", "脚"]);
+    assert.equal(s.bones.length, 4); assert.equal(s.clips[0].keys, 15);
+  });
+
+  await check("姿勢・揺れ物・描画を読める", async () => {
+    const a = await call("get_pose", { clip: "run", time: 0.25 }), b = await call("get_pose", { clip: "run", time: 0.25, physics: false });
+    assert.ok(Math.abs(a.bones.upper.rot - b.bones.upper.rot) < 1e-9);
+    assert.ok(Math.abs(a.bones.thigh.rot - b.bones.thigh.rot) > 1e-3, "揺れ物が揺れていない");
+    assert.ok(a.parts["腕"].opacity > 0.4 && a.parts["腕"].opacity < 1);
+    const f = await call("render_frame", { clip: "run", time: 0.25, max_size: 256 });
+    assert.match(f.dataUrl, /^data:image\/png;base64,/); assert.ok(Math.max(f.width, f.height) <= 256);
+    const rest = await call("render_frame", { rest: true });
+    assert.ok(rest.width > 100);
+  });
+
+  await check("書き出し: JSON と zip を道具で受け取り、再生の見本で描ける", async () => {
+    const j = await call("get_export_json", { fps: 12 });
+    assert.equal(j.format, "kiriko-export"); assert.ok(j.algorithm && j.algorithm.steps.length > 5);
+    const z = await call("export_zip", { download: false, return_base64: true, spritesheet: true, fps: 12 });
+    assert.ok(z.files.some((f) => f.path === "character.json") && z.files.some((f) => f.path === "sprites/run.png"));
+    const { readZip } = await import("../web/js/unzip.js");
+    const files = await readZip(new Uint8Array(Buffer.from(z.base64, "base64")));
+    const json = JSON.parse(new TextDecoder().decode(files.get("character.json")));
+    const pl = new KirikoPlayer(json), fr = pl.frame("run", 0.25);
+    assert.equal(fr.parts.length, 3);
+    for (const p of fr.parts) assert.ok(files.has(p.image), p.image);
+  });
+
+  await check("元に戻す・誤りは説明つきのエラー・登録の取り消し", async () => {
+    await call("delete_item", { kind: "part", id: "脚" });
+    assert.equal((await call("get_project_summary")).parts.length, 2);
+    await call("undo");
+    assert.equal((await call("get_project_summary")).parts.length, 3);
+    const msg = await page.evaluate(() => window.__call("update_bone", { bone: "ない骨" }).then(() => "", (e) => e.message));
+    assert.match(msg, /見つかりません/);
+    const bad = await page.evaluate(() => window.__call("set_keys", { clip: "run", keys: [{ kind: "bone", target: "root", channel: "rot", time: 5, value: 1 }] }).then(() => "", (e) => e.message));
+    assert.match(bad, /長さ/);
+    await page.evaluate(() => window.kiriko.unregister());
+    assert.ok(await page.evaluate(() => window.__aborted && window.__tools.size === 0));
+  });
+  await check("ページのエラーなし（WebMCP あり）", async () => assert.deepEqual(errs, []));
+  await ctx.close();
+
+  // ---------- 2. WebMCP のないスマートフォン ----------
+  const phone = await browser.newContext({ ...devices["iPhone 13"] });
+  const pp = await phone.newPage(), perrs = [];
+  pp.on("pageerror", (e) => perrs.push(e.message)); pp.on("console", (m) => m.type() === "error" && perrs.push(m.text()));
+  await pp.goto(srv.base + "/"); await pp.waitForFunction(() => window.kiriko);
+  await check("スマートフォン: WebMCP がなければ登録しない・画面はそのまま・window.kiriko で使える", async () => {
+    assert.equal(await pp.evaluate(() => "modelContext" in document), false);
+    assert.equal(await pp.evaluate(() => window.kiriko.webmcp), false);
+    for (const id of ["#viewport", "#left", "#right", "#modes", "#timeline"]) assert.ok(await pp.isVisible(id), id + " が見える（縦画面の並び）");
+    await pp.evaluate((u) => window.kiriko.call("add_image", { data_url: u, name: "s.png" }), pngUrl);
+    const part = await pp.evaluate(() => window.kiriko.call("add_part", { auto_at: [150, 130] }));
+    assert.ok(part.vertices > 4);
+    // 指の操作: モードのボタンをタップで切り替え、一覧に部品が出る
+    await pp.tap('#modes button[data-mode="layout"]'); await pp.waitForTimeout(200);
+    assert.equal(await pp.evaluate(() => window.__app.mode), "layout");
+    assert.ok((await pp.textContent("#left")).includes(part.name), "一覧に部品");
+    assert.deepEqual(perrs, []);
+  });
+  await phone.close();
+  // ---------- 3. 本物の WebMCP ----------
+  const real = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--enable-experimental-web-platform-features"] });
+  try {
+    const rp = await real.newPage(), rerrs = [];
+    rp.on("pageerror", (e) => rerrs.push(e.message));
+    await rp.goto(srv.base + "/"); await rp.waitForFunction(() => window.kiriko);
+    if (!(await rp.evaluate(() => "modelContext" in document))) console.log("skip 本物の WebMCP（この Chromium には document.modelContext が無い）");
+    else await check("本物の WebMCP: getTools・executeTool で呼べる", async () => {
+      const r = await rp.evaluate(async (u) => {
+        const mc = document.modelContext, tools = await mc.getTools(), byName = (n) => tools.find((x) => x.name === n);
+        const run = async (n, input) => JSON.parse(await mc.executeTool(byName(n), input));
+        await run("add_image", { data_url: u, name: "s.png" });
+        const part = await run("add_part", { auto_at: [150, 130] });
+        const f = await run("render_frame", { rest: true, max_size: 128 });
+        return { count: tools.length, webmcp: window.kiriko.webmcp, part, png: f.dataUrl.slice(0, 22), summary: await run("get_project_summary", {}) };
+      }, pngUrl);
+      assert.equal(r.webmcp, true); assert.ok(r.count >= 25, "getTools " + r.count);
+      assert.ok(r.part.vertices > 4); assert.equal(r.png, "data:image/png;base64,");
+      assert.equal(r.summary.parts.length, 1);
+      assert.deepEqual(rerrs, []);
+    });
+  } finally { await real.close(); }
+} finally { await browser.close(); srv.close(); }
+if (failed) process.exit(1);
+console.log("agent ok");

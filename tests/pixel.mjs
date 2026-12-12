@@ -3,28 +3,14 @@
 // 使い方: node tests/pixel.mjs   （Playwright と Chromium が要る。KIRIKO_PROJECTS=a.chara.json:b.chara.json で手元のプロジェクトも調べる）
 // 合格: 差が 32 を超える画素はすべて輪郭の縁（隣に透明の画素がある）、差が 2 を超える画素は見える画素の 0.5% 未満。
 // 縁の画素は頂点の位置がわずかに違うだけで三角形の内外が入れ替わり差が 255 になるので、中身の色の一致とは分けて数える。
-import { createServer } from "node:http";
-import { readFileSync, writeFileSync, mkdtempSync, existsSync } from "node:fs";
-import { join, extname, dirname } from "node:path";
+import { readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
-import { createRequire } from "node:module";
-import { execSync } from "node:child_process";
 import { sampleProject } from "./sample_project.mjs";
+import { serveWeb, playwright } from "./serve.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url)), web = join(here, "..", "web");
-const require = createRequire(import.meta.url);
-let chromium;
-try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(join(execSync("npm root -g").toString().trim(), "playwright"))); }
-
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png" };
-const server = createServer((req, res) => {
-  const path = join(web, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
-  if (!path.startsWith(web) || !existsSync(path)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { "content-type": MIME[extname(path)] || "application/octet-stream" }); res.end(readFileSync(path));
-});
-await new Promise((r) => server.listen(0, "127.0.0.1", r));
-const base = `http://127.0.0.1:${server.address().port}`;
+const { chromium } = playwright();
+const srv = await serveWeb(), base = srv.base;
 
 const tmp = mkdtempSync(join(tmpdir(), "kiriko-pixel-"));
 const cases = [];
@@ -97,6 +83,6 @@ try {
     if (!ok) failed = true;
     await ctx.close();
   }
-} finally { await browser.close(); server.close(); }
+} finally { await browser.close(); srv.close(); }
 if (failed) process.exit(1);
 console.log("pixel ok");

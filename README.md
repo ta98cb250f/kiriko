@@ -1,6 +1,6 @@
 # Kiriko（切り子）
 
-Kiriko — a browser-based 2D character rigging and animation tool that works on smartphones, and whose export is self-describing so any AI can reimplement playback for any engine. Cut parts from images or PSD files, add bones, meshes and deformers, animate them, and export a portable zip (PNG + JSON). No build step, no server: the images never leave your browser.
+Kiriko — a browser-based 2D character rigging and animation tool that works on smartphones, and whose export is self-describing so any AI can reimplement playback for any engine. Cut parts from images or PSD files, add bones, meshes and deformers, animate them, and export a portable zip (PNG + JSON). Every editing operation is also exposed as an AI tool via WebMCP (document.modelContext) and window.kiriko. No build step, no server: the images never leave your browser.
 
 - 公開版: https://ta98cb250f.github.io/kiriko/
 - English summary is at the end.
@@ -50,6 +50,52 @@ const frame = player.frame("run", 0.25);              // アニメ名と秒 → 
 cache = drawFrame(gl, frame, images, { x: 0, y: 0, zoom: 1 }, width, height, cache); // WebGL で描く
 ```
 
+## AI の道具（WebMCP）
+
+Kiriko の操作は一通り、AI が呼べる道具（ツール）になっています。WebMCP に対応したブラウザでは、ページを開くと `document.modelContext.registerTool` で登録されます。WebMCP は W3C Web Machine Learning CG の草案です（[仕様](https://webmachinelearning.github.io/webmcp/)）。2026年12月の時点で使えるのは、Chrome の実験的な機能のフラグかオリジントライアルのときだけです。対応していないブラウザ（今のスマートフォンを含む）では何も登録せず、画面の操作は変わりません。
+
+WebMCP が無くても、どのブラウザでも `window.kiriko.call(名前, 入力)` で同じ道具を呼べます。道具の一覧は `window.kiriko.tools` にあります。Playwright やブラウザを操作する AI からも、そのまま使えます。
+
+```js
+await kiriko.call("add_image", { url: "body.png" });
+await kiriko.call("add_part", { auto_at: [150, 130], name: "胴" });        // 透明な背景の画像なら輪郭を自動でとる
+await kiriko.call("add_bone", { name: "spine", x: 150, y: 220, tip_x: 150, tip_y: 50 });
+await kiriko.call("set_keys", { keys: [{ kind: "bone", target: "spine", channel: "rot", time: 0.5, value: 0.2, ease: "inout" }] });
+await kiriko.call("render_frame", { time: 0.25 });                         // 見た目を PNG で確かめる
+```
+
+| 道具 | 何をするか |
+|---|---|
+| `get_project_summary` | 今のプロジェクトの一覧（画像・部品・骨・パラメータ・格子・アニメの id と名前・位置）と、今のモード・時刻・選択 |
+| `get_project_json` | プロジェクト全体の JSON（ツールの保存形式 kiriko-project） |
+| `get_export_json` | 書き出しの character.json（kiriko-export）の中身 |
+| `render_frame` | キャラクターを1コマ描いた PNG（白い背景）を data URL で返す |
+| `new_project` | 新しい空のプロジェクトにする（今のプロジェクトは消える） |
+| `open_project` | プロジェクトを開く（JSON か URL。.chara.json と書き出した zip） |
+| `set_project_info` | プロジェクトの名前・説明（書き出しの JSON に入る）、メッシュの細かさ（新しく作る部品の頂点の間隔 px）を変える |
+| `undo` | 直前の変更を取り消して、1つ前の状態に戻す（道具で行った変更も画面での変更も同じ履歴） |
+| `redo` | undo で取り消した変更をやり直す |
+| `add_image` | 画像を素材に足す（PNG・WebP・JPEG。PSD はレイヤーごとに部品まで作る） |
+| `add_part` | 素材の画像の範囲（多角形・矩形・自動の輪郭）を切り出して部品にする |
+| `update_part` | 部品の配置・描く順・表示・不透明度・説明・輪郭を変える |
+| `add_bone` | 骨を足す（根元と先、親） |
+| `update_bone` | 骨を変える（休みの姿勢の根元・先・親・名前・揺れ物） |
+| `set_weights` | 部品のウェイト（どの骨にどれだけ付いて動くか）を決める |
+| `get_mesh` | 部品のメッシュ（休みの頂点の世界座標・三角形・輪郭の頂点の数）とウェイトを返す |
+| `add_param` | パラメータ（例: 胴のひねり）を足す |
+| `add_deformer` | 部品を覆う格子デフォーマー（cols×rows の点、Catmull-Rom 双3次で頂点を曲げる）を作り、部品を付ける |
+| `set_shape` | パラメータがある値のときの形（ずれ）を作る |
+| `add_clip` | アニメを足す（既定 1 秒・ループ・なめらか補間） |
+| `update_clip` | アニメの名前・長さ・ループ・補間（smooth なめらか / linear 直線）を変える |
+| `set_keys` | アニメにキーをまとめて打つ（骨・パラメータ・不透明度と描く順・変形、キーごとの緩急） |
+| `delete_keys` | キーを消す |
+| `get_pose` | あるアニメのある時刻の、骨ごとの値・パラメータの値・部品の表示状態（揺れ物も含められる） |
+| `delete_item` | 部品・骨・画像・パラメータ・格子・アニメを消す（関係するキー・形・ウェイトも消す） |
+| `set_view` | 画面の表示（モード・アニメ・時刻・選択）を変える。人が見るためで、データは変わらない |
+| `export_zip` | 書き出しの zip（character.json・parts/*.png・FORMAT.md・project.chara.json、選べば sprites/）を作る |
+
+座標は素材の画像の画素（x は右、y は下）、角度はラジアン（正は画面で時計回り）、時刻は秒です。部品・骨などは id でも名前でも指せます。道具で行った変更も画面と同じ元に戻す（`undo`）の履歴に入り、自動保存されます。
+
 ## ファイル
 
 - `web/` 公開するツール（GitHub Pages の中身）
@@ -58,6 +104,7 @@ cache = drawFrame(gl, frame, images, { x: 0, y: 0, zoom: 1 }, width, height, cac
   - `js/render.js` WebGL の描画 / `js/textures.js` 画像の読み込みと部品の切り抜き
   - `js/psd.js` PSD / `js/export.js` 書き出しの JSON と説明 / `js/zip.js`・`js/unzip.js` ZIP / `js/store.js` 自動保存
   - `js/main.js` 画面と操作
+  - `js/agent.js` AI の道具（WebMCP と window.kiriko）
   - `player/kiriko-player.js` 書き出しの再生の見本
 - `tests/` 検査
 
@@ -66,6 +113,7 @@ cache = drawFrame(gl, frame, images, { x: 0, y: 0, zoom: 1 }, width, height, cac
 ```sh
 npm test               # 計算・書き出し・読み込み・再生の見本との頂点の一致（node だけ）
 npm run test:pixel     # 書き出しを再生の見本で描き直し、ツールの描画と画素で比べる（Playwright と Chromium が要る）
+npm run test:agent     # AI の道具だけでキャラを作って書き出す。WebMCP の登録、スマートフォンの表示も確かめる
 npm run serve          # http://localhost:8000/ で開く
 ```
 
