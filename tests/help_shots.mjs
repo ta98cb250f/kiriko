@@ -1,7 +1,8 @@
 // 使い方の案内の画面写真（web/help/<id>.jpg）を撮り、番号の印を付ける: node tests/help_shots.mjs
-// 写すキャラは tests/sample_project.mjs の見本。HELP_PROJECT=xxx.chara.json で別のプロジェクト（例: 見本の少女キャラ）に差し替えられる。
+// 写すキャラは見本の少女キャラ samples/girl/mio.chara.json（無ければ tests/sample_project.mjs の見本）。HELP_PROJECT=xxx.chara.json で差し替えられる。
+// shot の部品・骨・アニメは名前（または番号）で指す。setup はツールの道具の呼び出し [名前, 入力] の列で、写す前に状態を作る（例: 見本に無いパラメータと格子）。
 // 印の場所と手順は web/js/help.js の HELP_TOPICS（shot.marks）。手順の番号と印の番号が同じになる。
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { serveWeb, playwright, web } from "./serve.mjs";
 import { sampleProject } from "./sample_project.mjs";
@@ -9,7 +10,9 @@ import { HELP_TOPICS } from "../web/js/help.js";
 
 const { chromium, devices } = playwright();
 const srv = await serveWeb();
-const project = process.env.HELP_PROJECT ? JSON.parse(readFileSync(process.env.HELP_PROJECT, "utf8")) : sampleProject();
+const mio = join(web, "..", "samples", "girl", "mio.chara.json");
+const projectFile = process.env.HELP_PROJECT || (existsSync(mio) ? mio : null);
+const project = projectFile ? JSON.parse(readFileSync(projectFile, "utf8")) : sampleProject();
 const outDir = join(web, "help"); mkdirSync(outDir, { recursive: true });
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const only = process.argv[2];
@@ -26,14 +29,21 @@ for (const topic of HELP_TOPICS) {
   await page.evaluate((p) => window.web2dRig.call("open_project", { project: p }), project);
   // 状態を作る
   await page.evaluate(async (s) => {
-    const a = window.__app, p = a.project, call = window.web2dRig.call;
+    const a = window.__app, call = window.web2dRig.call;
+    for (const [name, input] of s.setup || []) await call(name, input);
+    const p = a.project, pick = (list, v) => { const x = typeof v === "string" ? list.find((q) => q.name === v) : list[v]; if (!x) throw new Error("見つからない: " + v); return x.id; };
     const sel = {};
-    if (s.select?.part != null) sel.part = p.parts[s.select.part].id;
-    if (s.select?.bone != null) sel.bone = p.bones[s.select.bone].id;
-    if (s.select?.param != null && p.params[s.select.param]) sel.param = p.params[s.select.param].id;
-    await call("set_view", { mode: s.mode || "layout", select: sel, fit: true, ...(s.time != null ? { time: s.time } : {}) });
+    if (s.select?.part != null) sel.part = pick(p.parts, s.select.part);
+    if (s.select?.bone != null) sel.bone = pick(p.bones, s.select.bone);
+    if (s.select?.param != null) sel.param = pick(p.params, s.select.param);
+    await call("set_view", { mode: s.mode || "layout", select: sel, fit: true, ...(s.clip ? { clip: s.clip } : {}), ...(s.time != null ? { time: s.time } : {}) });
     if (sel.param && s.value != null) { a.paramEdit[sel.param] = s.value; await call("set_view", { mode: s.mode }); }
-    if (s.mode === "source") await call("set_view", { select: { part: p.parts[0].id } });
+    // focus: [部品の名前, 倍率] その部品を中心に拡大して写す
+    if (s.focus) {
+      const M = await import("/js/model.js"), q = p.parts.find((x) => x.name === s.focus[0]), bb = M.bboxOf(M.restVerts(q)), v = s.mode === "source" ? a.srcView : a.view;
+      v.x = bb.minX + bb.w / 2; v.y = bb.minY + bb.h / 2; v.zoom *= s.focus[1];
+      await call("set_view", { mode: s.mode || "layout" });
+    }
   }, shot);
   await page.waitForTimeout(400);
   if (shot.dialog === "export") { await page.click("#btnExport"); await page.waitForTimeout(300); }
@@ -43,18 +53,25 @@ for (const topic of HELP_TOPICS) {
     const a = window.__app, p = a.project, ov = document.getElementById("overlay").getBoundingClientRect();
     const v = a.mode === "source" ? a.srcView : a.view;
     const scr = ([x, y]) => [(x - v.x) * v.zoom + ov.width / 2 + ov.left, (y - v.y) * v.zoom + ov.height / 2 + ov.top];
-    const clip = p.clips[0], posed = a.mode === "anim" || (a.mode === "weight" && a.weightPreview);
+    const clip = p.clips.find((c) => c.id === a.sel.clipId) || p.clips[0], posed = a.mode === "anim" || (a.mode === "weight" && a.weightPreview);
     const W = M.poseWorld(p, posed && clip ? M.clipPose(p, clip, a.time) : {});
     const pt = (q) => ({ pt: q });
+    const P = (v) => (typeof v === "string" ? p.parts.find((q) => q.name === v) : p.parts[v]), B = (v) => (typeof v === "string" ? p.bones.find((q) => q.name === v) : p.bones[v]);
     return marks.map((m) => { const r0 = one(m); return r0 && m.dir ? { ...r0, dir: m.dir } : r0; });
     function one(m) {
-      if (m.sel) { const e = document.querySelector(m.sel); if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { rect: [r.left, r.top, r.width, r.height] } : null; }
+      const box = (e) => { if (!e) return null; if (e.closest("aside")) e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return r.width ? { rect: [r.left, r.top, r.width, r.height] } : null; };
+      if (m.sel) return box(document.querySelector(m.sel));
+      if (m.partRow != null) return box([...document.querySelectorAll("#partList li")].find((l) => l.textContent.trim().startsWith(P(m.partRow).name)));
       if (m.world) return pt(scr(m.world));
-      if (m.partCenter != null) { const bb = M.bboxOf(M.restVerts(p.parts[m.partCenter])); return pt(scr([bb.minX + bb.w / 2, bb.minY + bb.h / 2])); }
-      if (m.partPivot != null) { const q = p.parts[m.partPivot]; return pt(scr(G.apply(M.partMatrix(q), q.pivot))); }
-      if (m.partVertex) return pt(scr(M.restVerts(p.parts[m.partVertex[0]])[m.partVertex[1]]));
-      if (m.boneTip != null) { const b = p.bones[m.boneTip]; return pt(scr(G.apply(W[b.id], [b.length, 0]))); }
-      if (m.boneRoot != null) { const b = p.bones[m.boneRoot]; return pt(scr(G.apply(W[b.id], [0, 0]))); }
+      // empty: [fx, fy] キャラ全体の休みの姿勢の外接の箱に対する割合の位置（1 より大きいと箱の外）
+      if (m.empty) { const all = p.parts.flatMap((q) => M.restVerts(q)), bb = M.bboxOf(all); return pt(scr([bb.minX + bb.w * m.empty[0], bb.minY + bb.h * m.empty[1]])); }
+      // partOutline: [部品, 点の番号] 素材の画像の上の輪郭の点（素材のモード）
+      if (m.partOutline) { const q = P(m.partOutline[0]); return pt(scr(q.outline[m.partOutline[1]])); }
+      if (m.partCenter != null) { const bb = M.bboxOf(M.restVerts(P(m.partCenter))); return pt(scr([bb.minX + bb.w / 2, bb.minY + bb.h / 2])); }
+      if (m.partPivot != null) { const q = P(m.partPivot); return pt(scr(G.apply(M.partMatrix(q), q.pivot))); }
+      if (m.partVertex) return pt(scr(M.restVerts(P(m.partVertex[0]))[m.partVertex[1]]));
+      if (m.boneTip != null) { const b = B(m.boneTip); return pt(scr(G.apply(W[b.id], [b.length, 0]))); }
+      if (m.boneRoot != null) { const b = B(m.boneRoot); return pt(scr(G.apply(W[b.id], [0, 0]))); }
       return null;
     }
   }, shot.marks);
