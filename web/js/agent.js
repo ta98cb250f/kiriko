@@ -259,6 +259,31 @@ export function installAgentTools(ctx) {
       return after({ id: s.id, param: q.id, value: s.value, target: s.target, points: n });
     }, { title: "形を作る", required: ["param", "value", "target_kind", "target"] });
 
+  tool("pull_points", "部品の格子の点（格子が無ければ頂点）を、まとめて・やわらかく引っ張る（画面の変形の点のドラッグと同じ）。points（番号）か rect（休みの姿勢の世界座標の四角 [x0,y0,x1,y1]）で選び、選んだ点は [dx,dy] だけ、まわりの点は選んだ点までの距離が radius px より近いほど強く（cos で弱まる）動く。radius 0 なら選んだ点だけ。param と value を渡すとパラメータの形に、clip と time を渡すとアニメのその時刻の変形のキーに足す。",
+    { part: { type: "string" }, points: { type: "array", items: { type: "integer" } }, rect: { type: "array", items: { type: "number" }, minItems: 4, maxItems: 4 },
+      dx: { type: "number" }, dy: { type: "number" }, radius: { type: "number", description: "やわらかく一緒に動く範囲（px）。省くと点の広がりの 20%" },
+      param: { type: "string" }, value: { type: "number" }, clip: { type: "string" }, time: { type: "number" } },
+    async ({ part: pref, points, rect, dx = 0, dy = 0, radius, param: pr, value, clip: cref, time } = {}) => {
+      const q = part(pref), d = q.deformer ? P().deformers.find((x) => x.id === q.deformer) : null;
+      const kind = d ? "deformer" : "part", id = d ? d.id : q.id, pts = d ? M.gridRest(d) : M.restVerts(q);
+      const sel = [...(points || []), ...(rect ? M.pointsInRect(pts, [rect[0], rect[1]], [rect[2], rect[3]]) : [])];
+      if (!sel.length) throw new Error("points か rect で点を選んでください（rect に入る点がありません）");
+      for (const i of sel) if (!(i >= 0 && i < pts.length)) throw new Error(`番号 ${i} は 0〜${pts.length - 1}`);
+      const bb = M.bboxOf(pts), rad = radius ?? Math.round(0.2 * Math.hypot(bb.w, bb.h)), f = M.softFactors(pts, sel, rad);
+      const moved = f.filter((w) => w > 0).length;
+      if (pr != null) {
+        const qq = param(pr); if (value == null || value < qq.min || value > qq.max) throw new Error(`value は ${qq.min}〜${qq.max}`);
+        if (Math.abs(value - qq.def) < 1e-9) throw new Error("既定値では形を作れません（既定値のずれは 0）");
+        const sh = M.editableShape(P(), qq, kind, id, value);
+        sh.offsets = sh.offsets.map((o, k) => [o[0] + dx * f[k], o[1] + dy * f[k]]);
+        return after({ shape: sh.id, target: sh.target, selected: [...new Set(sel)].length, moved, radius: rad });
+      }
+      if (time == null) throw new Error("param と value（パラメータの形）か、time（アニメの変形のキー）を渡してください");
+      const c = clip(cref), key = `${kind}:${id}`, base = M.animDeformOffsets(c, key, time, pts.length) || pts.map(() => [0, 0]);
+      M.setDeformKey(c, key, time, base.map((o, k) => [o[0] + dx * f[k], o[1] + dy * f[k]]));
+      return after({ clip: c.id, key, time, selected: [...new Set(sel)].length, moved, radius: rad });
+    }, { title: "点をまとめて引っ張る", required: ["part"] });
+
   // ================= アニメ =================
   tool("add_clip", "アニメを足す（既定 1 秒・ループ・なめらか補間）。", { name: { type: "string" }, length: { type: "number" }, loop: { type: "boolean" }, interp: { type: "string", enum: ["smooth", "linear"] } },
     async (o = {}) => {

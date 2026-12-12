@@ -25,7 +25,7 @@ const app = {
   time: 0, playing: false, speed: 1,
   srcTool: "auto", poly: [], rect: null,
   brush: { radius: 40, strength: 0.3 }, weightPreview: false,
-  undo: [], redo: [], dirty: true, clipboard: null, paramEdit: {}, soft: 0,
+  undo: [], redo: [], dirty: true, clipboard: null, paramEdit: {}, soft: null,
   mod: { shift: false, ctrl: false, alt: false, add: false, pan: false }, touch: 1,
 };
 window.__app = app; // 確認用
@@ -296,6 +296,49 @@ function drawMesh(V, part, editable) {
   });
 }
 
+// 変形の点の選択（まとめて動かす）。app.sel.dpoints は今の部品（か格子）の点の番号
+function dsel() { return (app.sel.dpoints ||= []); }
+function clearDsel() { app.sel.dpoints = []; app.sel.dpoint = -1; }
+// やわらかく動かす半径（標準）。app.soft が null なら点の広がりの 20%（部品の大きさに合わせる）。「1点だけ」のときは 0
+function effSoft(pts) {
+  if (app.mod.single) return 0;
+  if (app.soft != null) return app.soft;
+  if (!pts || !pts.length) return 0;
+  const bb = M.bboxOf(pts); return Math.round(0.2 * Math.hypot(bb.w, bb.h));
+}
+// 点を押した・範囲を囲んだときの共通の処理。動かすときは onMove(factors, dw) を呼ぶ。何もしなければ false
+function downPoints(p, pts, onStart) {
+  const sel = dsel().filter((i) => i < pts.length);
+  // 選んだ点の近く（少し広め）を押したら、選んだ点のまとまりごと動かす
+  let i = nearPoint(p, sel.map((k) => pts[k]), 14); i = i >= 0 ? sel[i] : nearPoint(p, pts, 9);
+  if (app.mod.box) {
+    // 範囲選択: ドラッグで四角に囲んだ点を足す。動かさずに離したら、その点を選ぶ・外す
+    app.rect = [p, p];
+    drag = { move: (q) => (app.rect[1] = q), up: () => {
+      const [a, b] = app.rect; app.rect = null;
+      if (dist(a, b) < tol(6)) { if (i >= 0) { const k = sel.indexOf(i); if (k >= 0) sel.splice(k, 1); else sel.push(i); app.sel.dpoints = sel; } }
+      else app.sel.dpoints = [...new Set([...sel, ...M.pointsInRect(pts, a, b)])];
+      changed();
+    } };
+    return true;
+  }
+  if (i < 0) return false;
+  if (!sel.includes(i)) app.sel.dpoints = [i];
+  app.sel.dpoint = i;
+  const f = M.softFactors(pts, app.sel.dpoints, effSoft(pts)), move = onStart(i);
+  if (!move) return true;
+  drag = { move: (q) => move(f, [q[0] - p[0], q[1] - p[1]]) };
+  return true;
+}
+// 点の色: 選んだ点は赤、やわらかく一緒に動く点は橙の濃さで
+function drawPoints(pts, color, size = 8) {
+  const rad = effSoft(pts), f = M.softFactors(pts, dsel().filter((i) => i < pts.length), rad);
+  pts.forEach((g, i) => { const q = toScreen(g), s = f[i] >= 1 ? size + 2 : size;
+    og.fillStyle = f[i] >= 1 ? "#f40" : f[i] > 0 ? `rgba(255,${Math.round(200 - 120 * f[i])},64,${0.5 + 0.5 * f[i]})` : color; og.fillRect(q[0] - s / 2, q[1] - s / 2, s, s); });
+  if (app.rect) { const a = toScreen(app.rect[0]), b = toScreen(app.rect[1]); og.strokeStyle = "#f0f"; og.lineWidth = 2; og.setLineDash([6, 4]); og.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); og.setLineDash([]); }
+  // やわらかく動かす範囲: 選んだ点のまわりの円
+  if (rad > 0) { og.strokeStyle = "#ffffff55"; og.lineWidth = 1; for (const i of dsel()) if (pts[i]) { const q = toScreen(pts[i]); og.beginPath(); og.arc(q[0], q[1], rad * curView().zoom, 0, 7); og.stroke(); } }
+}
 function selDeformer() { const part = selPart(); return part && part.deformer ? P().deformers.find((d) => d.id === part.deformer) : null; }
 function drawDeform(frame) {
   const part = selPart();
@@ -310,9 +353,8 @@ function drawDeform(frame) {
       if (j) { og.moveTo(...toScreen(G[(j - 1) * d.cols + i])); og.lineTo(...q); }
     }
     og.stroke();
-    G.forEach((g, i) => { const q = toScreen(g); og.fillStyle = i === app.sel.dpoint ? "#f40" : "#5ad1ff"; og.fillRect(q[0] - 4, q[1] - 4, 8, 8); });
-  } else drawMesh(frame.verts[part.id], part, true);
-  if (app.soft > 0 && mouseWorld) { const q = toScreen(mouseWorld); og.strokeStyle = "#fff6"; og.beginPath(); og.arc(q[0], q[1], app.soft * curView().zoom, 0, 7); og.stroke(); }
+    drawPoints(G, "#5ad1ff");
+  } else { drawMesh(frame.verts[part.id], part, true); drawPoints(frame.verts[part.id], "#5ad1ff", 6); }
 }
 
 // アニメの中の変形: 格子は部品のいちばん重い骨と一緒に動かして見せる
@@ -343,39 +385,30 @@ function drawAnimDeform(frame) {
       if (j) { og.moveTo(...toScreen(pts[(j - 1) * d.cols + i])); og.lineTo(...q); }
     }
     og.stroke();
-    pts.forEach((g) => { const q = toScreen(g); og.fillStyle = "#ff9f40"; og.fillRect(q[0] - 4, q[1] - 4, 8, 8); });
+    drawPoints(pts, "#ffd28a");
   } else {
     og.lineWidth = 1; og.strokeStyle = "#ffffff80"; og.beginPath();
     for (const [a, b, c] of part.mesh.tris) { og.moveTo(...toScreen(pts[a])); og.lineTo(...toScreen(pts[b])); og.lineTo(...toScreen(pts[c])); og.closePath(); }
     og.stroke();
-    pts.forEach((g) => { const q = toScreen(g); og.fillStyle = "#ff9f40"; og.fillRect(q[0] - 3, q[1] - 3, 6, 6); });
+    drawPoints(pts, "#ffd28a", 6);
   }
-  if (app.soft > 0 && mouseWorld) { const q = toScreen(mouseWorld); og.strokeStyle = "#fff6"; og.beginPath(); og.arc(q[0], q[1], app.soft * curView().zoom, 0, 7); og.stroke(); }
 }
 function downAnimDeform(p) {
   const part = selPart();
   if (part && lastFrame) {
     const { d, pts, lin } = animDeformHandles(lastFrame, part);
-    const i = nearPoint(p, pts, 9);
-    if (i >= 0) {
+    const done = downPoints(p, pts, (i) => {
       const clip = ensureClip(), t = snapTime(app.time); app.time = t;
       const key = d ? "deformer:" + d.id : "part:" + part.id, n = pts.length;
       const base = M.animDeformOffsets(clip, key, t, n) || new Array(n).fill(null).map(() => [0, 0]);
-      const rad = app.soft, src = pts.map((q) => q.slice());
-      const L = lin(i), Li = inv([L[0], L[1], L[2], L[3], 0, 0]);
-      drag = { move: (q) => {
-        const dw = [q[0] - p[0], q[1] - p[1]], dr = apply(Li, dw);
-        const off = base.map((b, k) => {
-          const dd = dist(src[k], src[i]);
-          const f = k === i ? 1 : rad > 0 && dd < rad ? 0.5 + 0.5 * Math.cos((Math.PI * dd) / rad) : 0;
-          return [b[0] + dr[0] * f, b[1] + dr[1] * f];
-        });
-        M.setDeformKey(clip, key, t, off);
-      } };
-      return;
-    }
+      // 画面のずれを、点ごとに休みの空間へ戻す（格子は部品の骨と一緒、頂点はその頂点の骨と一緒に動いている）
+      const Li = pts.map((_, k) => { const L = lin(d ? i : k); return inv([L[0], L[1], L[2], L[3], 0, 0]); });
+      return (f, dw) => M.setDeformKey(clip, key, t, base.map((b, k) => { const dr = apply(Li[k], dw); return [b[0] + dr[0] * f[k], b[1] + dr[1] * f[k]]; }));
+    });
+    if (done) return;
   }
   const hit = lastFrame && M.hitPart(P(), lastFrame.states, lastFrame.verts, p);
+  if ((hit ? hit.id : null) !== app.sel.partId) clearDsel();
   app.sel.partId = hit ? hit.id : null; changed();
 }
 
@@ -526,8 +559,9 @@ function refreshModbar() {
   if (app.mode === "mesh") { tog("頂点を足す", "add", "タップで頂点を足す（ダブルクリックと同じ）"); act("頂点を消す", deleteMeshVertex, "(Delete)"); }
   if (app.mode === "bone") { tog("子の骨を作る", "shift", "ドラッグで選んだ骨の子を作る (Shift)"); tog("子を動かさない", "alt", "(Alt)"); act("削除", deleteBone, "(Delete)"); }
   if (app.mode === "weight") { tog("減らす", "shift", "塗ると減る (Shift)"); tog("骨を選ぶ", "ctrl", "タップで骨を選ぶ (Ctrl)"); }
-  if (app.mode === "deform") { act("形を消す", () => clearShapeAtValue(), "今の値の形を消す"); }
-  if (app.mode === "anim") { tog("変形", "deform", "部品の格子・頂点を動かして、この時刻の変形のキーにする"); tog("動かす", "ctrl", "骨を回さずに動かす (Ctrl)"); tog("IK", "alt", "骨の先を目標へ（親と2本） (Alt)"); act("キーを消す", deleteKeys, "(Delete)"); }
+  const pointTools = () => { tog("1点だけ", "single", "選んだ点だけを動かす（まわりを一緒に動かさない）"); tog("範囲選択", "box", "ドラッグで囲んだ点を選ぶ（足していく）。点をタップで選ぶ・外す"); act("選択を解除", clearDsel, "選んだ点を外す"); };
+  if (app.mode === "deform") { pointTools(); act("形を消す", () => clearShapeAtValue(), "今の値の形を消す"); }
+  if (app.mode === "anim") { tog("変形", "deform", "部品の格子・頂点を動かして、この時刻の変形のキーにする"); if (app.mod.deform) pointTools(); tog("動かす", "ctrl", "骨を回さずに動かす (Ctrl)"); tog("IK", "alt", "骨の先を目標へ（親と2本） (Alt)"); act("キーを消す", deleteKeys, "(Delete)"); }
   const q = document.createElement("button"); q.className = "q"; q.textContent = "?"; q.title = "このモードの使い方"; q.dataset.help = HELP_FOR_MODE[app.mode] || "start"; bar.append(q);
 }
 function doDelete() {
@@ -745,28 +779,19 @@ function downDeform(p) {
   if (part && lastFrame) {
     const d = selDeformer();
     const pts = d ? M.deformerPoints(P(), d, lastFrame.values) : lastFrame.verts[part.id];
-    const i = nearPoint(p, pts, 9);
-    if (i >= 0) {
+    const done = downPoints(p, pts, () => {
       const param = selParam();
-      if (!param) { flash("先に右の「パラメータを足す」で、この変形を動かすパラメータを作ってください"); return; }
+      if (!param) { flash("先に右の「パラメータを足す」で、この変形を動かすパラメータを作ってください"); return null; }
       const x = lastFrame.values[param.id];
-      if (Math.abs(x - param.def) < 1e-6) { flash(`「${param.name}」のスライダーを既定値（${param.def}）以外にしてから形を作ってください`); return; }
-      app.sel.dpoint = i;
+      if (Math.abs(x - param.def) < 1e-6) { flash(`「${param.name}」のスライダーを既定値（${param.def}）以外にしてから形を作ってください`); return null; }
       const shape = M.editableShape(P(), param, d ? "deformer" : "part", d ? d.id : part.id, x);
       const base = shape.offsets.map((q) => q.slice());
-      const rad = app.soft, src = pts.map((q) => q.slice());
-      drag = { move: (q) => {
-        const dx = q[0] - p[0], dy = q[1] - p[1];
-        src.forEach((sp, k) => {
-          const dd = dist(sp, src[i]);
-          const f = k === i ? 1 : rad > 0 && dd < rad ? 0.5 + 0.5 * Math.cos((Math.PI * dd) / rad) : 0;
-          if (f) shape.offsets[k] = [base[k][0] + dx * f, base[k][1] + dy * f];
-        });
-      } };
-      return;
-    }
+      return (f, dw) => f.forEach((w, k) => { if (w) shape.offsets[k] = [base[k][0] + dw[0] * w, base[k][1] + dw[1] * w]; });
+    });
+    if (done) return;
   }
   const hit = lastFrame && M.hitPart(P(), lastFrame.states, lastFrame.verts, p);
+  if ((hit ? hit.id : null) !== app.sel.partId) clearDsel();
   app.sel.partId = hit ? hit.id : null; app.sel.dpoint = -1;
   changed();
 }
@@ -1336,7 +1361,7 @@ function refreshProps() {
       }
       el.append(row(button("この時刻の変形のキーを消す", () => { const c = curClip(); if (!c?.deforms?.[key]) return; c.deforms[key] = c.deforms[key].filter((k) => Math.abs(k.t - snapTime(app.time)) > 1e-4); commit(); })));
     }
-    el.append(field("やわらかく動かす範囲 (px)", app.soft, (v) => (app.soft = Math.max(0, v || 0)), { type: "number", step: 5 }));
+    el.append(...softFields());
   }
   if (app.mode === "anim" && p.params.length) {
     el.append(h4("パラメータ（変えると今の時刻にキー）"));
@@ -1375,6 +1400,23 @@ function resizeDeformer(d, cols, rows) {
   for (const c of P().clips) for (const k of (c.deforms || {})["deformer:" + d.id] || []) k.v = R.map((pt) => M.latticeDisplace(old, k.v, pt));
   void oldPts;
 }
+// やわらかく動かす範囲（スライダーと数）。選んだ点から離れるほど弱く一緒に動く
+function curPoints() {
+  const part = selPart(); if (!part || !lastFrame) return null;
+  if (app.mode === "anim") return animDeformHandles(lastFrame, part).pts;
+  const d = selDeformer(); return d ? M.deformerPoints(P(), d, lastFrame.values) : lastFrame.verts[part.id];
+}
+function softFields() {
+  const l = document.createElement("label"); l.textContent = "やわらかさの範囲 (px)";
+  const cur = effSoft(curPoints()) || 0;
+  const r = document.createElement("input"); r.type = "range"; r.min = 0; r.max = 400; r.step = 5; r.value = cur; r.id = "softRange";
+  const n = document.createElement("input"); n.type = "number"; n.step = 5; n.min = 0; n.value = cur; n.className = "num"; n.id = "softNum";
+  const set = (v) => { app.soft = Math.max(0, +v || 0); r.value = app.soft; n.value = app.soft; redraw(); };
+  r.oninput = () => set(r.value); n.onchange = () => set(n.value);
+  l.append(r, n);
+  const hint = para(`選んだ点 ${dsel().length} 個。点を引っ張ると、まわりの点も円の中で弱まりながら一緒に動きます。「範囲選択」で囲むとまとめて選べ、「1点だけ」でその点だけを動かします。`);
+  return [l, hint];
+}
 function deformProps(el) {
   const p = P(), part = selPart(), q = selParam();
   el.append(h4("パラメータ"));
@@ -1401,8 +1443,8 @@ function deformProps(el) {
       delete app.paramEdit[q.id]; app.sel.paramId = null; commit();
     })));
   }
-  el.append(h4("やわらかく動かす"));
-  el.append(field("範囲 (px、0 は1点だけ)", app.soft, (v) => (app.soft = Math.max(0, v || 0)), { type: "number", step: 5 }));
+  el.append(h4("まとめて・やわらかく動かす"));
+  el.append(...softFields());
   if (!part) { el.append(para("部品をタップ・クリックで選ぶと、その部品の格子か頂点を動かせます。")); return; }
   el.append(h4("部品: " + part.name));
   const d = selDeformer();

@@ -370,4 +370,12 @@ for (const together of [false, true]) {
   assert.ok(e <= 1.01, "ずれ " + e);
   if (together) assert.deepEqual(c.tracks.b1.rot.map((k) => k.t), c.tracks.b2.rot.map((k) => k.t), "同じ時刻に残る");
 }
+// まとめて・やわらかく動かす: 選んだ点は 1、半径の外は 0、間は距離で弱まる。四角で選ぶ
+{
+  const pts = [[0, 0], [10, 0], [20, 0], [40, 0], [100, 0]];
+  const f = M.softFactors(pts, [0, 1], 40);
+  assert.deepEqual([f[0], f[1]], [1, 1]); assert.ok(Math.abs(f[2] - (0.5 + 0.5 * Math.cos(Math.PI / 4))) < 1e-9, f[2]); assert.equal(f[4], 0); assert.ok(f[3] > 0 && f[3] < f[2]);
+  assert.deepEqual(M.softFactors(pts, [2], 0), [0, 0, 1, 0, 0]);
+  assert.deepEqual(M.pointsInRect(pts, [35, -1], [5, 1]), [1, 2]);
+}
 console.log("ok");
