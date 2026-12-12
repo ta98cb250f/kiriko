@@ -86,7 +86,8 @@ export function exportJson(project, tex, opts = {}) {
       const [kind, id] = k.split(":"), nm = kind === "part" ? pName[id] : dName[id];
       if (nm && list.length) keys.deforms[kind + ":" + nm] = list.map((x) => ({ time: r4(x.t), offsets: x.v.map((o) => [r4(o[0] * S), r4(o[1] * S)]), ...cv(x) }));
     }
-    const n = Math.max(1, Math.round(clip.length * fps));
+    // コマは等間隔 dt = length / n（n = round(length × fps)）。長さが 1/fps の整数倍でないときは dt が 1/fps と少し違う
+    const n = Math.max(1, Math.round(clip.length * fps)), dt = clip.length / n;
     const times = [];
     for (let i = 0; i <= n - (clip.loop ? 1 : 0); i++) times.push(r7((clip.length * i) / n));
     const baked = {};
@@ -103,7 +104,7 @@ export function exportJson(project, tex, opts = {}) {
     for (const part of defParts) bakedParts[pName[part.id]] = times.map((t) => deformedRestVerts(project, part, paramValues(project, clip, t), { clip, t }).map((p) => [r4(p[0] * S), r4(p[1] * S)]));
     const bakedOpacity = {};
     for (const part of order) if (clip.parts?.[part.id]?.opacity?.length) bakedOpacity[pName[part.id]] = times.map((t) => r4(clipPartState(project, clip, t)[part.id].opacity));
-    return { name: cName[clip.id], ...desc(clip), length: r4(clip.length), loop: !!clip.loop, interpolation: clip.interp === "linear" ? "linear" : "catmull-rom", keys, baked: { fps, times, bones: baked, parts: bakedParts, opacity: bakedOpacity } };
+    return { name: cName[clip.id], ...desc(clip), length: r4(clip.length), loop: !!clip.loop, interpolation: clip.interp === "linear" ? "linear" : "catmull-rom", keys, baked: { fps, dt: r7(dt), times, bones: baked, parts: bakedParts, opacity: bakedOpacity } };
   });
   const out = {
     format: "web2d-rig-export", version: 1, name: project.name || "character", ...desc(project),
@@ -186,7 +187,7 @@ export const ALGORITHM = {
   steps: [
     "1. 行列は 2x3 の [a, b, c, d, tx, ty]（x' = a x + c y + tx, y' = b x + d y + ty）。TRS(r, x, y, sx) = [cos r · sx, sin r · sx, −sin r, cos r, x, y]（骨の向きに sx 倍、横方向は 1 倍）。",
     "2. 休みの世界変換: R_bone = R_parent · TRS(bones[].rotation, bones[].x, bones[].y, 1)（根は親なし）。bones は親が先に並ぶ。",
-    "3. 姿勢: 骨ごとに rot = rotation + key(rotation, 0)、x = x + key(x, 0)、y = y + key(y, 0)、sx = key(scaleX, 1)。W_bone = W_parent · TRS(rot, x, y, sx)。bones[].spring がある骨は keys に揺れが入っていないので、baked の x, y, rotation, scaleX（休みを足した値）を時刻で直線補間して使う（rotation は差が ±π を超えないように直す）。",
+    "3. 姿勢: 骨ごとに rot = rotation + key(rotation, 0)、x = x + key(x, 0)、y = y + key(y, 0)、sx = key(scaleX, 1)。W_bone = W_parent · TRS(rot, x, y, sx)。bones[].spring がある骨は keys に揺れが入っていないので、baked の x, y, rotation, scaleX（休みを足した値）を時刻で直線補間して使う。コマの位置は u = t / baked.dt（1/fps ではない。ループは t を length で割った余りで、最後のコマの次は 0 番）。rotation は差が ±π を超えないように直す。",
     "4. key(keys, 既定値): キーがなければ既定値。1つなら その値。t 以下で最も遅いキー k0 と次のキー k1 の間で u = (t − t0) / (t1 − t0)。ループで t が最後のキーより後（または最初のキーより前）なら k0 = 最後、k1 = 最初、t1 = 最初の time + length（前なら t += length）。ループでなければ端のキーの値のまま。",
     "5. 補間の種類: k0.curve が \"step\" なら k0 の値。\"linear\" なら p1 + (p2 − p1) u。[x1, y1, x2, y2] なら p1 + (p2 − p1) · B(u)、B は (0,0)-(x1,y1)-(x2,y2)-(1,1) の3次ベジェで x = u となる媒介変数 s を二分法（40 回）で求めた y(s)。curve がなく interpolation が linear なら直線。どれでもなければ不等間隔の Catmull-Rom。",
     "6. 不等間隔の Catmull-Rom: 区間の前のキー a と後のキー d をとる（ループなら回り込み、時刻は ±length。ループでなければ端で止め、a は先頭なら a.v = p1、d が末尾を越えるなら d.v = p2、時刻は (はみ出した数)×0.001 ずらす）。dt = t1 − t0、m1 = (p2 − a.v) / (t1 − a.t) · dt、m2 = (d.v − p1) / (d.t − t0) · dt（分母が 0 なら 0）。値 = (2u³ − 3u² + 1) p1 + (u³ − 2u² + u) m1 + (−2u³ + 3u²) p2 + (u³ − u²) m2。",
@@ -254,7 +255,7 @@ export const FIELDS = {
   "animations[].keys.parts{}.drawOrder": F("{time, value}[]", "描く順の切り替え（段階的。value 個の部品より手前）"),
   "animations[].keys.params{}": F("{time, value}[]", "パラメータの値"),
   "animations[].keys.deforms{}": F("{time, offsets}[]", "アニメの中で直接付けた変形。キーは \"deformer:格子の名前\" か \"part:部品の名前\"、offsets は格子の点か頂点のずれ（px）。パラメータの形のずれに足す"),
-  "animations[].baked": F("object", "fps ごとに焼いた値。times（s）、bones{}（x, y, rotation, scaleX＝休みを足した親の座標系での値）、parts{}（形の変わる部品のコマごとの頂点、スキニング前）、opacity{}（不透明度にキーのある部品のコマごとの値）。補間を持たないエンジンはこれを使う"),
+  "animations[].baked": F("object", "等間隔のコマごとに焼いた値。コマの間隔は dt（s）= length / round(length × fps)。fps はおおよその目安で、長さが 1/fps の整数倍でないと 1/dt と少し違う。i 番目のコマの時刻は times[i] = i × dt（ループは length の手前まで、ループでなければ length まで）。times（s）、bones{}（x, y, rotation, scaleX＝休みを足した親の座標系での値）、parts{}（形の変わる部品のコマごとの頂点、スキニング前）、opacity{}（不透明度にキーのある部品のコマごとの値）。補間を持たないエンジンはこれを使う"),
   "params[]": F("object", "パラメータ（形を切り替えるつまみ。例: 胴のひねり）"),
   "params[].min": F("number", "最小値"),
   "params[].max": F("number", "最大値"),
@@ -311,7 +312,7 @@ export const FORMAT_MD = `# character.json の形式（web2d-rig-export v1）
 - keys.parts[部品].visible / drawOrder: 段階的に切り替わるキー
 - keys.parts[部品].opacity: 不透明度（0〜1）のキー。キーの間は骨と同じ補間で、0〜1 に収める（parts[].opacity が休みの値）
 - bones[].spring があれば揺れ物（ばね）: キーの動きに遅れて付いていく角度は baked にだけ入っている（keys には入っていない）
-- baked: fps ごとに焼いた値（times と同じ数）。骨ごとの x, y, rotation, scaleX は休みの姿勢を足した親の座標系での値そのもの。補間を自前で持たないエンジンはこれを使う
+- baked: 等間隔 dt（= length / round(length × fps)、fps と少し違うことがある）ごとに焼いた値（times と同じ数、times[i] = i × dt）。時刻 t のコマの位置は t / dt（ループは t を length で割った余り、端のコマの次は 0 番に戻る）。骨ごとの x, y, rotation, scaleX は休みの姿勢を足した親の座標系での値そのもの。補間を自前で持たないエンジンはこれを使う
 
 ## デフォーマー（params / deformers / shapes）
 - params: パラメータ（name, min, max, default）。アニメの keys.params[名前] がその値のキー
