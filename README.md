@@ -7,6 +7,12 @@ Web2D Rig — a browser-based 2D character rigging and animation tool that works
 
 絵を切り出して組み、メッシュとボーンで動かす 2D キャラクターのリグ・アニメのツールです。ビルド不要の HTML と JavaScript だけで、ブラウザの中で動きます。
 
+## サンプル
+
+<img src="samples/walking-girl/walk.gif" alt="横向きに歩く少女" width="200">
+
+[samples/walking-girl](samples/walking-girl/) は、部品の PNG から AI の道具だけで組んだ、横向きに歩く少女です。腕と脚は1枚の絵をウェイトで曲げ、スカートは格子デフォーマー、ポニーテールとリボンは揺れ物、脚の動きは人の実測の歩きを載せ替えたものです。`walk.chara.json` をツールの「開く」で開くと、そのまま編集できます。
+
 ## Web2D Rig の2つの柱
 
 1. **スマートフォンで扱える。** インストール不要で、スマートフォンのブラウザでも切り出し・骨・変形・アニメの編集から書き出しまでできます。狭い画面では一覧と設定を引き出しにし、2本指で移動・拡大し、修飾キーの代わりのボタンを出します。
@@ -109,6 +115,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
   - `js/agent.js` AI の道具（WebMCP と window.web2dRig）
   - `js/help.js` 使い方の案内（画面の「?」で開く）の文と、写真の撮り方 / `help/*.jpg` 番号の印を付けた画面写真
   - `player/web2d-rig-player.js` 書き出しの再生の見本
+- `samples/walking-girl/` サンプル（部品・プロジェクト・書き出し・組み立てのスクリプト）
 - `tests/` 検査
 
 ## 検査と手元での実行
@@ -136,5 +143,7 @@ npm run serve          # http://localhost:8000/ で開く
 Web2D Rig is a no-build HTML/JavaScript tool for 2D mesh-deformation characters (similar in spirit to Spine or Live2D). Load PSD/PNG/WebP (or green-screen images), cut them into parts, build triangle meshes, add a bone hierarchy with weights, add lattice/vertex deformers driven by parameters, and animate bones, parameters, opacity and draw order with per-key easing and spring bones.
 
 Export produces a zip with `character.json` (format `web2d-rig-export` v1) and part PNGs. The JSON is self-describing: it contains an overview, per-field documentation, and an `algorithm` section describing the exact evaluation order and formulas, plus baked samples. `web/player/web2d-rig-player.js` is a small reference player that renders from the export alone; `tests/pixel.mjs` checks it matches the editor's own rendering pixel by pixel.
+
+A sample character (a girl walking in side view, built only with the AI tools from part PNGs) is in `samples/walking-girl`.
 
 Everything runs locally in the browser; images are not uploaded anywhere. MIT License.
