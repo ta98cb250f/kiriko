@@ -1,9 +1,11 @@
 # Web2D Rig
 
+English | [日本語](docs/README.ja.md)
+
 A browser-based 2D character rigging and animation tool. It works on smartphones, and its export describes itself well enough that any AI can reimplement playback for any engine. You cut parts from images or PSD files, add meshes, bones and deformers, animate them, and export a portable zip (PNG + JSON). It is plain HTML and JavaScript with no build step and no server, so your images never leave the browser.
 
 - Live version: https://ta98cb250f.github.io/web2d-rig/
-- The user interface is in Japanese.
+- The user interface is in Japanese. A Japanese README is at [docs/README.ja.md](docs/README.ja.md).
 
 ## Sample
 
@@ -141,6 +143,7 @@ Coordinates are source-image pixels (x right, y down). Angles are radians, with 
   - `player/web2d-rig-player.js` reference player for the export
 - `samples/walking-girl/` — sample character (parts, project, export, build script)
 - `tests/` — tests
+- `docs/README.ja.md` — Japanese README
 
 ## Tests and running locally
 
