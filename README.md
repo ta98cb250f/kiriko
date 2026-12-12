@@ -1,149 +1,167 @@
 # Web2D Rig
 
-Web2D Rig — a browser-based 2D character rigging and animation tool that works on smartphones, and whose export is self-describing so any AI can reimplement playback for any engine. Cut parts from images or PSD files, add bones, meshes and deformers, animate them, and export a portable zip (PNG + JSON). Every editing operation is also exposed as an AI tool via WebMCP (document.modelContext) and window.web2dRig. No build step, no server: the images never leave your browser.
+A browser-based 2D character rigging and animation tool. It works on smartphones, and its export describes itself well enough that any AI can reimplement playback for any engine. You cut parts from images or PSD files, add meshes, bones and deformers, animate them, and export a portable zip (PNG + JSON). It is plain HTML and JavaScript with no build step and no server, so your images never leave the browser.
 
-- 公開版: https://ta98cb250f.github.io/web2d-rig/
-- English summary is at the end.
+- Live version: https://ta98cb250f.github.io/web2d-rig/
+- The user interface is in Japanese.
 
-絵を切り出して組み、メッシュとボーンで動かす 2D キャラクターのリグ・アニメのツールです。ビルド不要の HTML と JavaScript だけで、ブラウザの中で動きます。
+## Sample
 
-## サンプル
+<img src="samples/walking-girl/walk.gif" alt="A girl walking in side view" width="200">
 
-<img src="samples/walking-girl/walk.gif" alt="横向きに歩く少女" width="200">
+[samples/walking-girl](samples/walking-girl/) is a girl walking in side view. It was assembled from part PNGs using only the AI tools (see below):
 
-[samples/walking-girl](samples/walking-girl/) は、部品の PNG から AI の道具だけで組んだ、横向きに歩く少女です。腕と脚は1枚の絵をウェイトで曲げ、スカートは格子デフォーマー、ポニーテールとリボンは揺れ物、脚の動きは人の実測の歩きを載せ替えたものです。`walk.chara.json` をツールの「開く」で開くと、そのまま編集できます。
+- Each arm and leg is one drawing bent by bone weights, so there are no visible joints.
+- The skirt uses a lattice deformer. The ponytail and ribbon are spring bones.
+- The leg motion follows measured human walking curves.
 
-## Web2D Rig の2つの柱
+Open `walk.chara.json` with the tool's Open button (開く) to edit it.
 
-1. **スマートフォンで扱える。** インストール不要で、スマートフォンのブラウザでも切り出し・骨・変形・アニメの編集から書き出しまでできます。狭い画面では一覧と設定を引き出しにし、2本指で移動・拡大し、修飾キーの代わりのボタンを出します。
-2. **AI に任せれば、環境を選ばずに使える。** 書き出しの character.json は、概要・項目の意味（`fields`）・計算の手順（`algorithm`）を中に持っています。この JSON と PNG を AI に渡せば、Godot・Unity・Web など、どのエンジンや言語にも再生のコードを書かせられます。手本として、JSON と PNG だけで描く再生スクリプト（`web/player/web2d-rig-player.js`）を付けています。このスクリプトの描画がツールの描画と画素で一致することは、検査で確かめています。
+## Two principles
 
-新しい機能を足すときも、この2つを崩しません。スマートフォンで操作できること、JSON の説明だけで再現できることを保ちます。
+1. **Usable on a smartphone.** There is nothing to install. Everything from cutting parts to export works in a phone browser. On narrow screens the lists and settings collapse into drawers, two fingers pan and zoom, and on-screen buttons replace modifier keys.
+2. **Hand it to an AI and use it anywhere.** The exported `character.json` contains:
+   - an overview;
+   - the meaning, type and unit of every field (`fields`);
+   - the exact evaluation steps and formulas (`algorithm`).
 
-## 流れ
+   Give this JSON and the PNGs to an AI and it can write a player for Godot, Unity, the web, or any other engine or language. A reference player (`web/player/web2d-rig-player.js`) renders from the JSON and PNGs alone. Tests check pixel by pixel that its output matches the editor's own rendering.
 
-画像を読み込む → 範囲を切り出して部品にする → 配置・描画順 → メッシュ → 骨 → ウェイト → 変形（デフォーマー）→ キーとアニメーション → zip で書き出し。
+New features must keep both: everything stays operable on a phone, and the JSON alone stays enough to reproduce the animation.
 
-- **素材**: PSD（レイヤーごとに部品になり、位置・順・非表示・不透明度を保つ。8 bit の RGB とグレー、RLE と ZIP 圧縮）、透過画像（PNG・WebP）、緑 (#00FF00) の背景の画像。透過している画像には緑抜きをしない（緑の色を残す）。
-- **変形（Live2D 型のデフォーマー）**: パラメータ（例: 胴のひねり）の値ごとに、格子の点か部品の頂点のずれ（形）を作る。値の間は直線で混ぜ、複数のパラメータは足し合わせる。格子のずれは Catmull-Rom の双3次で頂点へ配る。順番は 格子 → 頂点の形 → 骨のスキニング。アニメの中で形を直接キーにすることもできる。
-- **アニメ**: 骨の回転・位置・伸び、パラメータ、部品の不透明度・描く順をキーにする。キーごとの緩急（直線・止める・ゆっくり出る/止まる・3次ベジェ）。揺れ物（ばね）の骨は時刻だけで決まる計算で揺れる。
-- **スマートフォン**: 幅 900px 以下では一覧・設定を引き出しにし、2本指で移動・拡大、修飾キーの代わりのボタンを出す。
-- **保存**: 作業はブラウザ（IndexedDB）に自動保存する。「保存」で `.chara.json` に書き出して持ち運ぶ。「開く」で `.chara.json` と書き出した zip を開ける。
+## Workflow
 
-## 書き出し（zip）
+Load images → cut parts → layout and draw order → mesh → bones → weights → deformers → keys and animations → export zip.
 
-| ファイル | 中身 |
+- **Sources**:
+  - PSD files. Each layer becomes a part, keeping its position, order, visibility and opacity (8-bit RGB/gray, RLE and ZIP compression).
+  - Transparent PNG/WebP, which are used as is.
+  - Images on a green (#00FF00) background, which is keyed out.
+- **Deformers (Live2D-style)**:
+  - For each parameter value (e.g. "torso twist"), you store a shape: offsets of lattice points or of the part's own vertices.
+  - Between stored values the shapes blend linearly, and several parameters add together.
+  - Lattice offsets reach the vertices through bicubic Catmull-Rom interpolation.
+  - Evaluation order: lattice → vertex shapes → bone skinning.
+  - Shapes can also be keyed directly inside an animation.
+- **Animation**:
+  - Keys for bone rotation, position and stretch, parameters, part opacity and draw order.
+  - Per-key easing: linear, step, ease in/out, or cubic Bézier.
+  - Spring bones whose motion depends only on time, so any frame can be computed on its own.
+  - The top row of the timeline (全キー, "all keys") selects, moves, deletes, copies and pastes every key at a given time.
+- **Help**: the "?" buttons around the screen open a short guide with annotated screenshots.
+- **Saving**:
+  - Work is autosaved in the browser (IndexedDB).
+  - Save (保存) writes a portable `.chara.json`.
+  - Open (開く) reads `.chara.json` files and exported zips.
+
+## Export (zip)
+
+| File | Contents |
 |---|---|
-| `character.json` | 汎用の形式（`web2d-rig-export` v1）。骨・部品のメッシュとウェイト・変形・アニメ・焼いた値 |
-| `parts/*.png` | 部品ごとの画像 |
-| `FORMAT.md` | character.json の形式の説明 |
-| `project.chara.json` | このツールのプロジェクト全体（もう一度開いて編集するため） |
-| `sprites/`（選んだとき） | アニメごとのスプライトシート（透過 PNG ＋ JSON）と連番 PNG |
+| `character.json` | Engine-neutral format (`web2d-rig-export` v1): bones, part meshes and weights, deformers, animations, baked samples |
+| `parts/*.png` | One image per part |
+| `FORMAT.md` | Description of the character.json format |
+| `project.chara.json` | The full tool project, to reopen and keep editing |
+| `sprites/` (optional) | A sprite sheet (transparent PNG + JSON) and numbered PNG frames for each animation |
 
-character.json は、他のエンジンや AI がこれ1つ（と PNG）だけで読んで再現できるように作ってあります。
+`character.json` is designed so that another engine or an AI can reproduce the animation from it and the PNGs alone:
 
-- `overview`（全体の概要の文章）、要素ごとの `summary`、各項目の意味・型・単位の表 `fields`、ツールで書いた `description`。
-- `algorithm`: 描くまでの計算の手順（評価の順番、補間とカーブの式、変形の混ぜ方、スキニング、揺れ物の扱い）。
-- `baked`: 揺れ物を含む骨・部品の値を一定の間隔で焼いたもの。計算を再現しなくても使える。
-- `files`: zip の中の各ファイルの種類・大きさ・画素数・元の素材の位置。
+- `overview` (prose summary), a `summary` for each element, `fields` (meaning, type and unit of every field), and the `description` text written in the tool.
+- `algorithm`: the steps from data to pixels: evaluation order, interpolation and easing formulas, deformer blending, skinning, and how spring bones are handled.
+- `animations[].baked`: bone and part values sampled at an even interval `dt` (= length / round(length × fps)), including spring motion. A player can use these instead of reimplementing the math.
+- `files`: kind, size, pixel dimensions and source position of every file in the zip.
 
-同じ計算を JavaScript で書いた見本が [`web/player/web2d-rig-player.js`](web/player/web2d-rig-player.js) です。ツールのコードを使わず、character.json と PNG だけで描きます。ツールの描画と画素で一致することを `tests/pixel.mjs` で確かめています。
+The reference player [`web/player/web2d-rig-player.js`](web/player/web2d-rig-player.js) implements the same math without using any editor code:
 
 ```js
 import { RigPlayer, drawFrame } from "./web2d-rig-player.js";
-const player = new RigPlayer(characterJson);       // character.json を読んだもの
-const frame = player.frame("run", 0.25);              // アニメ名と秒 → 描く順の部品（頂点・uv・三角形・不透明度）
-cache = drawFrame(gl, frame, images, { x: 0, y: 0, zoom: 1 }, width, height, cache); // WebGL で描く
+const player = new RigPlayer(characterJson);   // parsed character.json
+const frame = player.frame("run", 0.25);        // animation name and seconds → parts in draw order (vertices, uv, triangles, opacity)
+cache = drawFrame(gl, frame, images, { x: 0, y: 0, zoom: 1 }, width, height, cache); // draw with WebGL
 ```
 
-## AI の道具（WebMCP）
+## AI tools (WebMCP)
 
-Web2D Rig の操作は一通り、AI が呼べる道具（ツール）になっています。WebMCP に対応したブラウザでは、ページを開くと `document.modelContext.registerTool` で登録されます。WebMCP は W3C Web Machine Learning CG の草案です（[仕様](https://webmachinelearning.github.io/webmcp/)）。2026年12月の時点で使えるのは、Chrome の実験的な機能のフラグかオリジントライアルのときだけです。対応していないブラウザ（今のスマートフォンを含む）では何も登録せず、画面の操作は変わりません。
+Every editing operation is available as a tool an AI can call.
 
-WebMCP が無くても、どのブラウザでも `window.web2dRig.call(名前, 入力)` で同じ道具を呼べます。道具の一覧は `window.web2dRig.tools` にあります。Playwright やブラウザを操作する AI からも、そのまま使えます。
+In browsers that support WebMCP, the tools are registered with `document.modelContext.registerTool` when the page opens. WebMCP is a draft from the W3C Web Machine Learning Community Group ([spec](https://webmachinelearning.github.io/webmcp/)). As of December 2026 it is only available behind a Chrome experimental flag or an origin trial. In other browsers, including current smartphones, nothing is registered and the UI is unchanged.
+
+Without WebMCP, the same tools can be called in any browser through `window.web2dRig.call(name, input)`, and the list is in `window.web2dRig.tools`. This also works from Playwright or from browser-driving AI agents.
 
 ```js
 await web2dRig.call("add_image", { url: "body.png" });
-await web2dRig.call("add_part", { auto_at: [150, 130], name: "胴" });        // 透明な背景の画像なら輪郭を自動でとる
+await web2dRig.call("add_part", { auto_at: [150, 130], name: "torso" });   // traces the outline automatically on transparent images
 await web2dRig.call("add_bone", { name: "spine", x: 150, y: 220, tip_x: 150, tip_y: 50 });
 await web2dRig.call("set_keys", { keys: [{ kind: "bone", target: "spine", channel: "rot", time: 0.5, value: 0.2, ease: "inout" }] });
-await web2dRig.call("render_frame", { time: 0.25 });                         // 見た目を PNG で確かめる
+await web2dRig.call("render_frame", { time: 0.25 });                       // check the result as a PNG
 ```
 
-| 道具 | 何をするか |
+| Tool | What it does |
 |---|---|
-| `get_project_summary` | 今のプロジェクトの一覧（画像・部品・骨・パラメータ・格子・アニメの id と名前・位置）と、今のモード・時刻・選択 |
-| `get_project_json` | プロジェクト全体の JSON（ツールの保存形式 web2d-rig-project） |
-| `get_export_json` | 書き出しの character.json（web2d-rig-export）の中身 |
-| `render_frame` | キャラクターを1コマ描いた PNG（白い背景）を data URL で返す |
-| `new_project` | 新しい空のプロジェクトにする（今のプロジェクトは消える） |
-| `open_project` | プロジェクトを開く（JSON か URL。.chara.json と書き出した zip） |
-| `set_project_info` | プロジェクトの名前・説明（書き出しの JSON に入る）、メッシュの細かさ（新しく作る部品の頂点の間隔 px）を変える |
-| `undo` | 直前の変更を取り消して、1つ前の状態に戻す（道具で行った変更も画面での変更も同じ履歴） |
-| `redo` | undo で取り消した変更をやり直す |
-| `add_image` | 画像を素材に足す（PNG・WebP・JPEG。PSD はレイヤーごとに部品まで作る） |
-| `add_part` | 素材の画像の範囲（多角形・矩形・自動の輪郭）を切り出して部品にする |
-| `update_part` | 部品の配置・描く順・表示・不透明度・説明・輪郭を変える |
-| `add_bone` | 骨を足す（根元と先、親） |
-| `update_bone` | 骨を変える（休みの姿勢の根元・先・親・名前・揺れ物） |
-| `set_weights` | 部品のウェイト（どの骨にどれだけ付いて動くか）を決める |
-| `get_mesh` | 部品のメッシュ（休みの頂点の世界座標・三角形・輪郭の頂点の数）とウェイトを返す |
-| `add_param` | パラメータ（例: 胴のひねり）を足す |
-| `add_deformer` | 部品を覆う格子デフォーマー（cols×rows の点、Catmull-Rom 双3次で頂点を曲げる）を作り、部品を付ける |
-| `set_shape` | パラメータがある値のときの形（ずれ）を作る |
-| `add_clip` | アニメを足す（既定 1 秒・ループ・なめらか補間） |
-| `update_clip` | アニメの名前・長さ・ループ・補間（smooth なめらか / linear 直線）を変える |
-| `set_keys` | アニメにキーをまとめて打つ（骨・パラメータ・不透明度と描く順・変形、キーごとの緩急） |
-| `delete_keys` | キーを消す |
-| `copy_keys` | ある時刻の全部のキー（骨・パラメータ・部品・変形、緩急も）を別の時刻や別のアニメへ写す |
-| `get_pose` | あるアニメのある時刻の、骨ごとの値・パラメータの値・部品の表示状態（揺れ物も含められる） |
-| `delete_item` | 部品・骨・画像・パラメータ・格子・アニメを消す（関係するキー・形・ウェイトも消す） |
-| `set_view` | 画面の表示（モード・アニメ・時刻・選択）を変える。人が見るためで、データは変わらない |
-| `get_help` | 画面の使い方の案内（項目の一覧、または項目の説明・手順と印の付いた画面写真の URL） |
-| `export_zip` | 書き出しの zip（character.json・parts/*.png・FORMAT.md・project.chara.json、選べば sprites/）を作る |
+| `get_project_summary` | Lists the images, parts, bones, parameters, lattices and animations (ids, names, positions), plus the current mode, time and selection |
+| `get_project_json` | The whole project as JSON (the tool's save format, `web2d-rig-project`) |
+| `get_export_json` | The exported `character.json` (`web2d-rig-export`) |
+| `render_frame` | Renders one frame as a PNG data URL (white background) |
+| `new_project` | Starts a new empty project (the current one is discarded) |
+| `open_project` | Opens a project from JSON or a URL (`.chara.json` or an exported zip) |
+| `set_project_info` | Sets the project name and description (written into the export) and the default mesh density |
+| `undo` / `redo` | Undo or redo the last change. Tool calls and on-screen edits share one history |
+| `add_image` | Adds a source image (PNG, WebP, JPEG). A PSD becomes one part per layer |
+| `add_part` | Cuts a part from a source image (polygon, rectangle, or automatic outline) |
+| `update_part` | Changes a part's placement, draw order, visibility, opacity, description or outline |
+| `add_bone` | Adds a bone (root, tip, parent) |
+| `update_bone` | Changes a bone's rest pose, parent, name or spring settings |
+| `set_weights` | Sets which bones move a part and by how much (auto, rigid or manual) |
+| `get_mesh` | Returns a part's mesh (rest vertices in world space, triangles, outline count) and weights |
+| `add_param` | Adds a parameter (e.g. torso twist) |
+| `add_deformer` | Adds a cols×rows lattice deformer around parts (bicubic Catmull-Rom) |
+| `set_shape` | Stores the shape (offsets) for a parameter value |
+| `add_clip` / `update_clip` | Adds an animation (1 s, looping, smooth by default) or changes its name, length, loop or interpolation |
+| `set_keys` | Sets many keys at once: bones, parameters, opacity, draw order and deforms, each with optional easing |
+| `delete_keys` | Deletes keys |
+| `copy_keys` | Copies every key at one time (bones, parameters, parts and deforms, with easing) to other times or another animation |
+| `get_pose` | Returns bone values, parameter values and part states for an animation at a given time (optionally with spring motion) |
+| `delete_item` | Deletes a part, bone, image, parameter, lattice or animation, along with its keys, shapes and weights |
+| `set_view` | Changes what the screen shows (mode, animation, time, selection). For humans watching; data is unchanged |
+| `get_help` | The on-screen help: the topic list, or one topic's text with the URL of its annotated screenshot |
+| `export_zip` | Builds the export zip (`character.json`, `parts/*.png`, `FORMAT.md`, `project.chara.json`, optional `sprites/`) |
 
-座標は素材の画像の画素（x は右、y は下）、角度はラジアン（正は画面で時計回り）、時刻は秒です。部品・骨などは id でも名前でも指せます。道具で行った変更も画面と同じ元に戻す（`undo`）の履歴に入り、自動保存されます。
+Coordinates are source-image pixels (x right, y down). Angles are radians, with positive meaning clockwise on screen, and time is in seconds. Parts, bones and other items can be referred to by id or by name. Changes made through tools go into the same undo history as on-screen edits and are autosaved.
 
-## ファイル
+## Files
 
-- `web/` 公開するツール（GitHub Pages の中身）
-  - `js/model.js` データと計算（配置・骨・ウェイト・補間・スキニング・変形・揺れ物）。DOM に依存しない
-  - `js/geom.js` 多角形・Delaunay・行列 / `js/trace.js` 透明でない画素から輪郭
-  - `js/render.js` WebGL の描画 / `js/textures.js` 画像の読み込みと部品の切り抜き
-  - `js/psd.js` PSD / `js/export.js` 書き出しの JSON と説明 / `js/zip.js`・`js/unzip.js` ZIP / `js/store.js` 自動保存
-  - `js/main.js` 画面と操作
-  - `js/agent.js` AI の道具（WebMCP と window.web2dRig）
-  - `js/help.js` 使い方の案内（画面の「?」で開く）の文と、写真の撮り方 / `help/*.jpg` 番号の印を付けた画面写真
-  - `player/web2d-rig-player.js` 書き出しの再生の見本
-- `samples/walking-girl/` サンプル（部品・プロジェクト・書き出し・組み立てのスクリプト）
-- `tests/` 検査
+- `web/` — the published tool (GitHub Pages content)
+  - `js/model.js` data and math (layout, bones, weights, interpolation, skinning, deformers, springs). No DOM dependency
+  - `js/geom.js` polygons, Delaunay, matrices / `js/trace.js` outline tracing from opaque pixels
+  - `js/render.js` WebGL rendering / `js/textures.js` image loading and part cut-outs
+  - `js/psd.js` PSD reader / `js/export.js` export JSON and its documentation / `js/zip.js`, `js/unzip.js` ZIP / `js/store.js` autosave
+  - `js/main.js` UI and interaction
+  - `js/agent.js` AI tools (WebMCP and `window.web2dRig`)
+  - `js/help.js` help text and how each screenshot is taken / `help/*.jpg` annotated screenshots
+  - `player/web2d-rig-player.js` reference player for the export
+- `samples/walking-girl/` — sample character (parts, project, export, build script)
+- `tests/` — tests
 
-## 検査と手元での実行
+## Tests and running locally
 
 ```sh
-npm test               # 計算・書き出し・読み込み・再生の見本との頂点の一致（node だけ）
-npm run test:pixel     # 書き出しを再生の見本で描き直し、ツールの描画と画素で比べる（Playwright と Chromium が要る）
-npm run test:agent     # AI の道具だけでキャラを作って書き出す。WebMCP の登録、スマートフォンの表示も確かめる
-npm run help:shots     # 案内の写真 web/help/*.jpg を撮り直す（画面を変えたら。HELP_PROJECT=x.chara.json で写すキャラを変えられる）
-npm run serve          # http://localhost:8000/ で開く
+npm test               # math, export, import, and vertex match with the reference player (node only)
+npm run test:pixel     # re-renders exports with the reference player and compares pixels with the editor (needs Playwright + Chromium)
+npm run test:agent     # builds and exports a character using only the AI tools; also checks WebMCP registration and phone layouts
+npm run help:shots     # retakes the help screenshots web/help/*.jpg (after UI changes; HELP_PROJECT=x.chara.json picks the character)
+npm run serve          # serves the tool at http://localhost:8000/
 ```
 
-`WEB2D_RIG_PROJECTS=a.chara.json:b.chara.json` を付けると、手元のプロジェクトでも同じ検査をします。
+Set `WEB2D_RIG_PROJECTS=a.chara.json:b.chara.json` to run the same checks on your own projects.
 
-## 公開
+## Publishing
 
-`.github/workflows/pages.yml` で `web/` を GitHub Pages に出します。きっかけは手動の実行（Actions の画面の Run workflow）だけです。
+`.github/workflows/pages.yml` publishes `web/` to GitHub Pages. It runs only when started manually (Run workflow on the Actions page).
 
-## 古いファイルとの互換
+## Compatibility with older files
 
-以前の名前（Kiriko、その前の muscle-chara）のときの形式名 `kiriko-project`・`muscle-chara-tool`（プロジェクト）と `kiriko-export`・`muscle-chara-export`（書き出し）のファイルも、そのまま開けます。自動保存の場所（IndexedDB の名前）は以前のまま `muscle-chara-tool` です。
+Files from the tool's earlier names (Kiriko, and before that muscle-chara) still open. Their format names are `kiriko-project` and `muscle-chara-tool` (projects) and `kiriko-export` and `muscle-chara-export` (exports). The autosave location (IndexedDB name) is still `muscle-chara-tool`.
 
-## English summary
+## License
 
-Web2D Rig is a no-build HTML/JavaScript tool for 2D mesh-deformation characters (similar in spirit to Spine or Live2D). Load PSD/PNG/WebP (or green-screen images), cut them into parts, build triangle meshes, add a bone hierarchy with weights, add lattice/vertex deformers driven by parameters, and animate bones, parameters, opacity and draw order with per-key easing and spring bones.
-
-Export produces a zip with `character.json` (format `web2d-rig-export` v1) and part PNGs. The JSON is self-describing: it contains an overview, per-field documentation, and an `algorithm` section describing the exact evaluation order and formulas, plus baked samples. `web/player/web2d-rig-player.js` is a small reference player that renders from the export alone; `tests/pixel.mjs` checks it matches the editor's own rendering pixel by pixel.
-
-A sample character (a girl walking in side view, built only with the AI tools from part PNGs) is in `samples/walking-girl`.
-
-Everything runs locally in the browser; images are not uploaded anywhere. MIT License.
+MIT
