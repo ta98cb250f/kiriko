@@ -4,6 +4,7 @@
 //   1) 骨: 休みの姿勢 + キーの補間（なめらか＝不等間隔 Catmull-Rom / 直線 / キーごとの curve）。揺れ物（spring）の骨は baked の値
 //   2) 部品の頂点: 休みの頂点 → 格子デフォーマー（Catmull-Rom 双3次）→ 頂点の形 → スキニング → グルー（継ぎ目の頂点をつなぐ）
 //   3) 表示・描く順は段階的、不透明度は補間して 0〜1 に収める
+//   4) クリッピングマスク（parts[].clip）: マスクの部品（見えているもの）を別の面に描き、そのアルファを掛けて描く
 // 使い方: const pl = new RigPlayer(json); pl.frame("run", 0.25) → { parts: [{ name, verts, uvs, triangles, opacity }]（描く順） }
 
 const EASE = { in: [0.42, 0, 1, 1], out: [0, 0, 0.58, 1], inout: [0.42, 0, 0.58, 1] };
@@ -192,7 +193,7 @@ export class RigPlayer {
         for (const [bn, w] of ws) { const q = M.apply(S[this.boneIdx[bn]], v); x += w * q[0]; y += w * q[1]; sum += w; }
         return sum > 0 ? [x / sum, y / sum] : v;
       });
-      out.push({ name: p.name, image: p.image, verts, uvs: p.uvs, triangles: p.triangles, opacity, visible, order, rest: p.drawOrder });
+      out.push({ name: p.name, image: p.image, verts, uvs: p.uvs, triangles: p.triangles, opacity, visible, order, rest: p.drawOrder, clip: p.clip || null });
     }
     // グルー: 全部の部品のスキニングの後、組ごとに q = (1−w)A + wB、A = q − w·r、B = q + (1−w)·r（r は休みの B − A）
     const byName = Object.fromEntries(out.map((x, i) => [x.name, { o: x, rest: this.j.parts[i].vertices }]));
@@ -223,7 +224,7 @@ export class RigPlayer {
   }
 }
 
-// WebGL で描く（乗算済みのテクスチャ・線形補間・ONE, ONE_MINUS_SRC_ALPHA）。images: { path → 画像（img / canvas / ImageBitmap） }
+// WebGL で描く（乗算済みのテクスチャ・線形補間・ONE, ONE_MINUS_SRC_ALPHA）。クリッピングマスクは画面と同じ大きさの面（フレームバッファ）に描いて使う。images: { path → 画像（img / canvas / ImageBitmap） }
 // ImageBitmap は createImageBitmap(blob, { premultiplyAlpha: "premultiply" }) で作る（WebGL は ImageBitmap には UNPACK_PREMULTIPLY_ALPHA_WEBGL を使わない。
 // "none" で作ると半透明の縁が乗算されずに明るく出る）。img と canvas はそのままでよい
 export function drawFrame(gl, frame, images, view, w, h, cache = new Map()) {
@@ -231,7 +232,8 @@ export function drawFrame(gl, frame, images, view, w, h, cache = new Map()) {
     const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
     const pr = gl.createProgram();
     gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 aPos; attribute vec2 aUV; uniform mat3 uView; varying vec2 vUV; void main(){ vec3 p = uView * vec3(aPos, 1.0); gl_Position = vec4(p.xy, 0.0, 1.0); vUV = aUV; }"));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float; varying vec2 vUV; uniform sampler2D uTex; uniform float uAlpha; void main(){ vec4 c = texture2D(uTex, vUV); gl_FragColor = c * uAlpha; }"));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float; varying vec2 vUV; uniform sampler2D uTex; uniform float uAlpha; uniform sampler2D uMask; uniform float uMaskOn; uniform float uMaskInv; uniform vec2 uSize;" +
+      " void main(){ vec4 c = texture2D(uTex, vUV); float m = 1.0; if (uMaskOn > 0.5) { m = texture2D(uMask, gl_FragCoord.xy / uSize).a; if (uMaskInv > 0.5) m = 1.0 - m; } gl_FragColor = c * uAlpha * m; }"));
     gl.linkProgram(pr);
     gl.__kp = { pr, pos: gl.createBuffer(), uv: gl.createBuffer(), idx: gl.createBuffer() };
   }
@@ -240,7 +242,9 @@ export function drawFrame(gl, frame, images, view, w, h, cache = new Map()) {
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(K.pr);
   const sx = (2 * view.zoom) / w, sy = (-2 * view.zoom) / h;
   gl.uniformMatrix3fv(gl.getUniformLocation(K.pr, "uView"), false, new Float32Array([sx, 0, 0, 0, sy, 0, -view.x * sx - 1, -view.y * sy + 1, 1]));
-  for (const p of frame.parts) {
+  const U = (n) => gl.getUniformLocation(K.pr, n);
+  gl.uniform2f(U("uSize"), w, h); gl.uniform1i(U("uMask"), 1);
+  const texOf = (p) => {
     let tex = cache.get(p.image);
     if (!tex) {
       tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -249,12 +253,35 @@ export function drawFrame(gl, frame, images, view, w, h, cache = new Map()) {
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       cache.set(p.image, tex);
     }
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.uniform1i(gl.getUniformLocation(K.pr, "uTex"), 0); gl.uniform1f(gl.getUniformLocation(K.pr, "uAlpha"), p.opacity);
+    return tex;
+  };
+  const drawMesh = (p) => {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texOf(p));
+    gl.uniform1i(U("uTex"), 0); gl.uniform1f(U("uAlpha"), p.opacity);
     const bind = (buf, data, name) => { gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data.flat()), gl.DYNAMIC_DRAW); const l = gl.getAttribLocation(K.pr, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0); };
     bind(K.pos, p.verts, "aPos"); bind(K.uv, p.uvs, "aUV");
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, K.idx); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(p.triangles.flat()), gl.DYNAMIC_DRAW);
     gl.drawElements(gl.TRIANGLES, p.triangles.length * 3, gl.UNSIGNED_SHORT, 0);
+  };
+  for (const p of frame.parts) {
+    if (p.clip) {
+      // マスクの面: 画面と同じ大きさのテクスチャ。マスクの部品（見えているもの）を描き、そのアルファで切り抜く
+      if (!K.mask || K.mask.w !== w || K.mask.h !== h) {
+        const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+        const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+        K.mask = { w, h, tex, fb };
+      }
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, K.mask.fb); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform1f(U("uMaskOn"), 0);
+      for (const m of frame.parts) if (p.clip.masks.includes(m.name) && m !== p) drawMesh(m);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, K.mask.tex);
+      gl.uniform1f(U("uMaskOn"), 1); gl.uniform1f(U("uMaskInv"), p.clip.invert ? 1 : 0);
+    } else gl.uniform1f(U("uMaskOn"), 0);
+    drawMesh(p);
   }
+  gl.uniform1f(U("uMaskOn"), 0);
   return cache;
 }

@@ -435,3 +435,24 @@ console.log("ok");
   p.parts = p.parts.filter((x) => x !== b); M.cleanGlues(p); assert.equal(p.glues.length, 0);
 }
 console.log("glue ok");
+// クリッピングマスク: 書き出し（clip・fields・algorithm・summary）、再生の見本の frame、組み立て直し、消した部品の整理
+{
+  const p = M.newProject(); const im = { id: "i1", name: "x", src: "", w: 300, h: 300 }; p.images.push(im);
+  const eye = M.makePart(p, im, [[0, 0], [100, 0], [100, 50], [0, 50]], "白目"); p.parts.push(eye);
+  const iris = M.makePart(p, im, [[30, 0], [70, 0], [70, 60], [30, 60]], "黒目"); p.parts.push(iris);
+  iris.clip = { masks: [eye.id], invert: true };
+  assert.deepEqual(M.clipMasks(p, iris), [eye]); assert.equal(M.clipMasks(p, eye), null);
+  const tex = {};
+  for (const part of p.parts) { const bb = M.bboxOf(part.mesh.verts); tex[part.id] = { path: `parts/${part.name}.png`, origin: [Math.floor(bb.minX) - 2, Math.floor(bb.minY) - 2], w: Math.ceil(bb.w) + 4, h: Math.ceil(bb.h) + 4 }; }
+  p.clips.push(M.newClip("a"));
+  const js = JSON.parse(JSON.stringify(exportJson(p, tex, { scale: 1, fps: 30 })));
+  const ji = js.parts.find((x) => x.name === "黒目");
+  assert.deepEqual(ji.clip, { masks: ["白目"], invert: true }); assert.equal(js.parts.find((x) => x.name === "白目").clip, null);
+  assert.ok(js.fields["parts[].clip"] && js.algorithm.steps.some((x) => x.startsWith("14b.")) && /クリッピングマスク/.test(ji.summary));
+  assert.deepEqual(new RigPlayer(js).frame("a", 0).parts.find((x) => x.name === "黒目").clip, { masks: ["白目"], invert: true });
+  const q = projectFromExport(js, () => new Uint8Array([137, 80, 78, 71]));
+  const qi = q.parts.find((x) => x.name === "黒目"), qe = q.parts.find((x) => x.name === "白目");
+  assert.deepEqual(qi.clip, { masks: [qe.id], invert: true });
+  p.parts = p.parts.filter((x) => x !== eye); M.cleanClips(p); assert.equal(iris.clip, undefined);
+}
+console.log("clip ok");

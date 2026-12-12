@@ -133,6 +133,20 @@ try {
     assert.equal((await call("get_project_summary")).glues.length, 1);
   });
 
+  await check("道具: update_part の clip_masks でクリッピングマスクを付け、反転・外せる。書き出しに入る", async () => {
+    let r = await call("update_part", { part: "腕", clip_masks: ["胴"] });
+    assert.deepEqual(r.clip, { masks: ["胴"], invert: false });
+    r = await call("update_part", { part: "腕", clip_invert: true });
+    assert.equal(r.clip.invert, true);
+    const j = await call("get_export_json", { fps: 12 });
+    assert.deepEqual(j.parts.find((x) => x.name === "腕").clip, { masks: ["胴"], invert: true });
+    const f = await call("render_frame", { clip: "run", time: 0.25, max_size: 256 });
+    assert.match(f.dataUrl, /^data:image\/png/);
+    await assert.rejects(() => call("update_part", { part: "腕", clip_masks: ["腕"] }), /自分自身/);
+    r = await call("update_part", { part: "腕", clip_masks: [] });
+    assert.equal(r.clip, null);
+  });
+
   await check("道具: get_help で案内、copy_keys でその時刻の全部のキーを別の時刻へ", async () => {
     const list = await call("get_help");
     assert.ok(list.topics.length >= 10 && list.topics.some((t) => t.id === "anim"));
@@ -235,6 +249,23 @@ try {
     await props.getByRole("button", { name: "外す" }).tap(); await pp.waitForTimeout(200);
     g = (await pp.evaluate(() => window.web2dRig.call("get_project_summary"))).glues;
     assert.equal(g.length, 0, "外せる");
+    assert.deepEqual(perrs, []);
+  });
+  await check("スマートフォン: 配置の画面でクリッピングマスクを指で足して外せる", async () => {
+    await pp.tap('#modes button[data-mode="layout"]'); await pp.waitForTimeout(200);
+    await pp.evaluate(() => window.web2dRig.call("set_view", { select: { part: "脚" } }));
+    await pp.waitForTimeout(200);
+    const props = pp.locator("#props");
+    await props.getByRole("button", { name: "マスクに足す" }).scrollIntoViewIfNeeded();
+    await props.getByRole("button", { name: "マスクに足す" }).tap(); await pp.waitForTimeout(200);
+    let s = await pp.evaluate(() => window.web2dRig.call("get_project_summary"));
+    assert.equal(s.parts.find((x) => x.name === "脚").clip.masks.length, 1, "マスクが付く");
+    await props.getByText("反転（外側だけに描く）").tap(); await pp.waitForTimeout(200);
+    s = await pp.evaluate(() => window.web2dRig.call("get_project_summary"));
+    assert.equal(s.parts.find((x) => x.name === "脚").clip.invert, true, "反転できる");
+    await props.getByRole("button", { name: "外す" }).first().tap(); await pp.waitForTimeout(200);
+    s = await pp.evaluate(() => window.web2dRig.call("get_project_summary"));
+    assert.equal(s.parts.find((x) => x.name === "脚").clip, null, "外せる");
     assert.deepEqual(perrs, []);
   });
   await phone.close();

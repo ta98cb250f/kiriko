@@ -57,6 +57,7 @@ export function exportJson(project, tex, opts = {}) {
       triangles: part.mesh.tris.map((x) => x.slice()),
       outlineVertexCount: part.mesh.nOutline,
       deformer: part.deformer && dName[part.deformer] ? dName[part.deformer] : null,
+      clip: part.clip && part.clip.masks && part.clip.masks.some((id) => pName[id]) ? { masks: part.clip.masks.filter((id) => pName[id]).map((id) => pName[id]), invert: !!part.clip.invert } : null,
       weights: part.mesh.verts.map((_, vi) => wIds.map((k) => [bName[k], r4(part.weights[k][vi] || 0)]).filter(([, w]) => w > 0)),
     };
   });
@@ -151,7 +152,7 @@ export function addSummaries(o) {
   for (const p of o.parts) {
     const bones = [...new Set(p.weights.flat().map(([n]) => n))];
     p.summary = `部品「${p.name}」（${p.imageSize[0]}×${p.imageSize[1]}px の画像、頂点 ${p.vertices.length}・三角形 ${p.triangles.length}、奥から ${p.drawOrder + 1} 番目）。付いている骨: ${list(bones)}。` +
-      (p.deformer ? `格子「${p.deformer}」で曲がる。` : "") + (p.visible ? "" : "休みでは隠れている。") + (p.opacity < 1 ? `不透明度 ${p.opacity}。` : "") + (p.description ? `説明: ${p.description}` : "");
+      (p.deformer ? `格子「${p.deformer}」で曲がる。` : "") + (p.clip ? `部品 ${list(p.clip.masks)} の形の${p.clip.invert ? "外側" : "内側"}だけに描く（クリッピングマスク）。` : "") + (p.visible ? "" : "休みでは隠れている。") + (p.opacity < 1 ? `不透明度 ${p.opacity}。` : "") + (p.description ? `説明: ${p.description}` : "");
   }
   for (const q of o.params) {
     const a = q.affects, what = [];
@@ -204,6 +205,7 @@ export const ALGORITHM = {
     "12. 描く順: drawOrder のキー（段階的、規則は表示と同じ）の値 n は「休みの drawOrder が n より小さい部品の数」なので位置 n − 0.5。キーがなければ休みの drawOrder。小さい順に奥から描き、同じなら休みの drawOrder の順。",
     "13. 不透明度: key(keys.parts[部品].opacity, parts[].opacity) を 0〜1 に収め、画素のアルファに掛ける。",
     "14. 描画: 各部品の PNG を uvs で三角形に貼る（線形補間、乗算済みアルファで合成: 色 = 部品 + (1 − 部品のα) · 下）。",
+    "14b. クリッピングマスク: parts[].clip があれば、その部品を描く直前に、clip.masks の部品のうち今見えているものを、出力と同じ大きさの透明な面へ同じ合成で（不透明度を掛けて、描く順は問わない）描く。その面の画素のアルファ m（invert なら 1 − m）を、部品の画素の色とアルファに掛けて描く。マスクの部品が1つも見えていなければ m = 0。マスクの部品そのものは、ふだんどおり自分の順番で描かれる。",
     "15. 揺れ物（spring）の中身（自前で計算したい場合）: 0 秒から 1/120 秒刻み（ループは3周して最後の周）。骨の先を質点 p とし、ばねのない姿勢での先 tip へ ω = 2π·freq、加速度 = ω²(tip − p) − 2·damping·ω·v + (0, gravity) を半陰的オイラー（1 刻みを4分割）で進め、根元から骨の長さに戻す。足す角 = atan2(p − 根元) − atan2(tip − 根元) を ±1.6 rad に収め mix を掛ける。骨は親から順に計算する。",
   ],
   reference: "同じ計算を JavaScript で書いた見本: https://ta98cb250f.github.io/web2d-rig/player/web2d-rig-player.js（ツールのコードを使わずに書き出しだけで描く。ツールの描画と画素で一致することを確かめてある）",
@@ -244,6 +246,7 @@ export const FIELDS = {
   "parts[].uvs": F("[number, number][]", "頂点ごとの画像の中の位置（0〜1、左上が原点）"),
   "parts[].triangles": F("[number, number, number][]", "三角形（頂点の番号）"),
   "parts[].outlineVertexCount": F("number", "先頭のこの数の頂点が輪郭（外周、順に結ぶと多角形）"),
+  "parts[].clip": F("object|null", "クリッピングマスク。{ masks: 部品の名前の配列, invert }。この部品を masks の部品（見えているもの）を重ねた形の内側だけに描く（invert なら外側だけ）。algorithm の 14b"),
   "parts[].deformer": F("string|null", "この部品を曲げる格子デフォーマーの名前"),
   "parts[].weights": F("[string, number][][]", "頂点ごとの [骨の名前, 重み]（合計1）。頂点 v' = Σ w · (骨の今の世界変換 · 骨の休みの世界変換の逆) · v"),
   "animations[]": F("object", "アニメーション"),
@@ -314,6 +317,9 @@ export const FORMAT_MD = `# character.json の形式（web2d-rig-export v1）
 - triangles: 頂点番号の三つ組。outlineVertexCount: 先頭のこの数の頂点が輪郭（外周）
 - weights: 頂点ごとの [骨の名前, 重み] の一覧（合計1）。空なら骨に付かず動かない
 - スキニング: 頂点 v' = Σ w_i · (骨iの今の世界変換 · 骨iの休みの世界変換の逆) · v
+
+- clip: クリッピングマスク { masks: [部品の名前], invert }（なければ null）。この部品を描く直前に、masks の部品のうち見えているものを
+  出力と同じ大きさの透明な面に（不透明度を掛けて）描き、その面のアルファ m（invert なら 1 − m）を部品の画素に掛けて描く。白目の中の黒目、顔の中のほお紅など
 
 ## animations
 - name, length（秒）, loop, interpolation（catmull-rom または linear）
