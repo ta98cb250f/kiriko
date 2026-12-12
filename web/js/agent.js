@@ -324,6 +324,12 @@ export function installAgentTools(ctx) {
       let n = 0; for (const t of [].concat(to_time)) n += M.pasteFrameKeys(d, data, t);
       return after({ clip: d.id, copied: data.count, pasted: n });
     }, { title: "キーを写す", required: ["time", "to_time"] });
+  tool("simplify_keys", "アニメのキーを減らす。動きがほぼ変わらない範囲で、骨とパラメータのキーを間引き、残したキーの値を合わせ直す（骨は、その骨と子孫の骨の根元・先の位置のずれが tolerance px 以内。揺れ物は含めずに比べる）。緩急の付いたキーがあるチャンネルは変えない。undo で戻せる。",
+    { clip: { type: "string", description: "アニメ（省くと今のアニメ）" }, tolerance: { type: "number", description: "骨の位置の許すずれ（px、既定 1）" }, param_tolerance: { type: "number", description: "パラメータの値の許すずれ（既定 0.5）" }, same_times: { type: "boolean", description: "true なら時刻ごとにまとめて消し、全部の骨で同じ時刻にキーを残す（タイムラインが見やすい。減り方は少ない）" } },
+    async ({ clip: ref, tolerance = 1, param_tolerance = 0.5, same_times = false } = {}) => {
+      const c = clip(ref), r = M.simplifyClip(P(), c, { tol: tolerance, paramTol: param_tolerance, together: same_times });
+      return after({ clip: c.id, keys_before: r.before, keys_after: r.after, ...(r.times ? { key_times: r.times } : {}) });
+    }, { title: "キーを減らす" });
   tool("get_pose", "あるアニメのある時刻の、骨ごとの値（休みからのずれ rot・x・y・sx。physics で揺れ物を含める）とパラメータの値・部品の表示状態を返す。",
     { clip: { type: "string" }, time: { type: "number" }, physics: { type: "boolean", description: "揺れ物の揺れを含める（既定 true）" } },
     async ({ clip: ref, time, physics = true } = {}) => {

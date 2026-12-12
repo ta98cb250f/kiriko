@@ -52,7 +52,7 @@ const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("con
 await page.goto(srv.base + "/"); await page.waitForFunction(() => window.web2dRig);
 
 const input = {
-  parts, facing, cycle, MOCAP, placement, jointsFix,
+  parts, facing, cycle, MOCAP, placement, jointsFix, keyTol: parseFloat(opt("--key-tol", "4")), keyTogether: !args.includes("--key-per-bone"),
   images: Object.fromEntries(Object.entries(files).filter(([k]) => parts.some((p) => p.key === k)).map(([k, b]) => [k, "data:image/png;base64," + Buffer.from(b).toString("base64")])),
 
 };
@@ -328,6 +328,8 @@ const result = await page.evaluate(async (I) => {
   ] });
   await call("update_part", { part: eyeC, visible: false });
   await call("update_clip", { clip: "歩き", name: "歩き" });
+  // キーを減らす: 全部の骨で同じ時刻にキーを残し、骨の位置のずれ --key-tol px（既定 4、0 で減らさない）以内（毎コマのキーは手で直しにくいため）
+  const simp = I.keyTol > 0 ? await call("simplify_keys", { clip: "歩き", tolerance: I.keyTol, param_tolerance: 0.5, same_times: I.keyTogether }) : { keys_before: 0, keys_after: 0 };
 
   // ---- 検査に使う値 ----
   const boneAt = (nm) => p.bones.find((b) => b.name === nm);
@@ -350,7 +352,7 @@ const result = await page.evaluate(async (I) => {
   const pid = (nm) => p.parts.find((q) => q.name === nm).id;
   return {
     perFoot: base.map((b) => { const { S } = M.skinMatrices(p, toPose(b.r, b.y)); return feet.map((q) => Math.round(Math.max(...M.skinnedVerts(p, q, S).map((v) => v[1])) - ground)); }),
-    joints: J, ground, rootY: ys, chainGap: Math.max(...chain), contact,
+    keys: [simp.keys_before, simp.keys_after], joints: J, ground, rootY: ys, chainGap: Math.max(...chain), contact,
     blink: { closedAtBlink: st[pid(eyeC)].visible, openAtBlink: st[pid(eyeO)].visible, closedBefore: st0[pid(eyeC)].visible, openBefore: st0[pid(eyeO)].visible },
     springs: p.bones.filter((b) => b.spring).map((b) => b.name),
     unweighted: p.parts.filter((q) => !Object.keys(q.weights).length).map((q) => q.name),
@@ -400,9 +402,10 @@ const sorted = [...back].sort((a, b) => a - b), q = (f) => Math.round(sorted[Mat
 ok("立ち足の後ろへ動く速さがほぼ一定（90% 点 / 10% 点 が 1.25 以下＝地面の上で滑って見えない）", q(0.9) / Math.max(1, q(0.1)) <= 1.25, [q(0.1), q(0.5), q(0.9)]);
 const sink = Math.max(...result.perFoot.flat());
 ok("キーの姿勢でどちらの足も地面にめり込まない（2px 以内）", sink <= 2, sink + "px");
-const report = { facing, cycle, walkSpeed_px_per_s: Math.round(mean), stanceSpeed_p10_p50_p90: [q(0.1), q(0.5), q(0.9)], ground: result.ground, legLen: Math.round(result.legLen), joints: result.joints, rootY: result.rootY, checks };
+const report = { facing, cycle, keys_before_after: result.keys, walkSpeed_px_per_s: Math.round(mean), stanceSpeed_p10_p50_p90: [q(0.1), q(0.5), q(0.9)], ground: result.ground, legLen: Math.round(result.legLen), joints: result.joints, rootY: result.rootY, checks };
 writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2));
 for (const c of checks) console.log(c.pass ? "ok" : "NG", c.name, c.pass ? "" : JSON.stringify(c.detail));
+console.log(`キー ${result.keys[0]} → ${result.keys[1]}（--key-tol ${input.keyTol}px）`);
 console.log(`歩く速さ（立ち足が後ろへ動く平均）${Math.round(mean)} px/秒 → ゲームの移動速度の目安。出力: ${out}`);
 await browser.close(); srv.close?.();
 process.exit(checks.every((c) => c.pass) ? 0 : 1);

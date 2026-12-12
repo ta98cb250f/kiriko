@@ -408,6 +408,145 @@ export function setPartKey(clip, partId, ch, t, v, eps = 1e-4) {
   keys.sort((a, b) => a.t - b.t);
 }
 
+// ---- キーを減らす: 動きがほぼ変わらない範囲で、骨とパラメータのキーを間引く ----
+// 骨のキーは、その骨と子孫の骨の根元・先の位置（キーだけの姿勢、揺れ物なし）が元の動きから tol px 以内に収まるものだけ消す。
+// パラメータのキーは値の差が paramTol 以内。緩急（ease）の付いたキーがあるチャンネルは触らない。1つずつ、ずれの一番小さいキーから消す。
+export function simplifyClip(project, clip, opts = {}) {
+  const tol = opts.tol ?? 0.5, paramTol = opts.paramTol ?? 0.2, fps = opts.fps ?? 120, L = clip.length;
+  const times = Array.from({ length: Math.max(2, Math.round(L * fps) + 1) }, (_, i) => (i / Math.round(L * fps)) * L);
+  const before = countClipKeys(clip);
+  const pts = (W, ids) => ids.flatMap((id) => { const b = project.bones.find((x) => x.id === id), m = W[id]; return [[m[4], m[5]], [m[0] * b.length + m[4], m[1] * b.length + m[5]]]; });
+  // 窓: K（キーを1つ消した後）の i 番の前後 span 個のキーの間の時刻
+  const windowOf = (K, i, span) => {
+    const n = K.length, out = [];
+    if (clip.loop && n <= 2 * span) return times.map((_, j) => j);
+    const a = i - span, b = i + span - 1;
+    const tA = clip.loop ? K[((a % n) + n) % n].t - Math.ceil(-a / n) * L * (a < 0) : K[Math.max(0, a)].t;
+    const tB = clip.loop ? K[((b % n) + n) % n].t + Math.floor(b / n) * L : K[Math.min(n - 1, b)].t;
+    for (let j = 0; j < times.length; j++) { const t = times[j]; for (const s of clip.loop ? [t - L, t, t + L] : [t]) if (s >= tA - 1e-9 && s <= tB + 1e-9) { out.push(j); break; } }
+    return out;
+  };
+  // 1つのチャンネルを減らす。キーを1つ消すたびに、近くの4つのキーの値を最小二乗で合わせ直す（元のチャンネルの曲線に近づける）
+  const solve = (A, y) => { // 正規方程式（小さい）
+    const m = A[0].length, N = Array.from({ length: m }, () => new Array(m + 1).fill(0));
+    A.forEach((row, r) => { for (let i = 0; i < m; i++) { for (let j = 0; j < m; j++) N[i][j] += row[i] * row[j]; N[i][m] += row[i] * y[r]; } });
+    for (let i = 0; i < m; i++) N[i][i] += 1e-9;
+    for (let i = 0; i < m; i++) { let pv = i; for (let r = i + 1; r < m; r++) if (Math.abs(N[r][i]) > Math.abs(N[pv][i])) pv = r; [N[i], N[pv]] = [N[pv], N[i]];
+      for (let r = 0; r < m; r++) if (r !== i) { const f = N[r][i] / N[i][i]; for (let c = i; c <= m; c++) N[r][c] -= f * N[i][c]; } }
+    return N.map((row, i) => row[m] / row[i]);
+  };
+  const reduce = (keys, errAt, def) => {
+    if (!keys || keys.length < 3 || keys.some((k) => k.ease)) return;
+    keys.sort((a, b) => a.t - b.t);
+    const ref = times.map((t) => evalChannel(keys, t, clip, def));
+    for (;;) {
+      const n = keys.length; if (n <= 2) return;
+      let best = null, bestE = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (!clip.loop && (i === 0 || i === n - 1)) continue;
+        const k = keys.splice(i, 1)[0], m = keys.length;
+        // 合わせ直すキー（消した所の前後2つずつ。端は固定）
+        let idx = [i - 2, i - 1, i, i + 1].map((j) => (clip.loop ? ((j % m) + m) % m : j)).filter((j, q, a) => j >= 0 && j < m && a.indexOf(j) === q && (clip.loop || (j > 0 && j < m - 1)));
+        const old = idx.map((j) => keys[j].v), win = windowOf(keys, i, 4);
+        if (idx.length && win.length) {
+          const base = win.map((j) => evalChannel(keys, times[j], clip, def));
+          const A = win.map(() => []);
+          idx.forEach((kj, c) => { keys[kj].v += 1; win.forEach((j, r) => { A[r][c] = evalChannel(keys, times[j], clip, def) - base[r]; }); keys[kj].v -= 1; });
+          const d = solve(A, win.map((j, r) => ref[j] - base[r]));
+          if (d.every(Number.isFinite)) idx.forEach((kj, c) => { keys[kj].v += d[c]; });
+        }
+        let e = 0; for (const j of win) { e = Math.max(e, errAt(j)); if (e > bestE) break; }
+        const vals = idx.map((j) => keys[j].v);
+        idx.forEach((j, c) => { keys[j].v = old[c]; });
+        keys.splice(i, 0, k);
+        if (e < bestE) { bestE = e; best = { i, idx: idx.map((j) => (j >= i ? j + 1 : j)), vals }; }
+      }
+      if (!best || bestE > 1) return;
+      best.idx.forEach((j, c) => { keys[j].v = best.vals[c]; });
+      keys.splice(best.i, 1);
+    }
+  };
+  // together: 時刻ごとにまとめて消す（全部の骨・パラメータで同じ時刻のキーを残す。タイムラインが見やすい）
+  if (opts.together) {
+    const chans = [];
+    for (const b of project.bones) { const tr = clip.tracks[b.id]; if (tr) for (const ch of CHANNELS) if (tr[ch] && tr[ch].length >= 3 && !tr[ch].some((k) => k.ease)) chans.push({ keys: tr[ch], def: DEFAULTS[ch] }); }
+    const pch = [];
+    for (const [id, keys] of Object.entries(clip.params || {})) if (keys.length >= 3 && !keys.some((k) => k.ease)) { const prm = (project.params || []).find((x) => x.id === id); pch.push({ keys, def: prm ? prm.default ?? 0 : 0 }); }
+    const all = [...chans, ...pch];
+    all.forEach((c) => { c.keys.sort((a, b) => a.t - b.t); c.ref = times.map((t) => evalChannel(c.keys, t, clip, c.def)); });
+    pch.forEach((c) => { c.param = true; });
+    const ids = project.bones.map((b) => b.id), W0p = times.map((t) => pts(poseWorld(project, clipPoseKeys(project, clip, t)), ids));
+    const tkey = (t) => Math.round(t * 1e4);
+    const colTimes = () => [...new Set(all.flatMap((c) => c.keys.map((k) => tkey(k.t))))].sort((a, b) => a - b);
+    for (;;) {
+      const cols = colTimes(); if (cols.length <= 3) break;
+      let best = null, bestE = Infinity;
+      for (let ci = 0; ci < cols.length; ci++) {
+        if (!clip.loop && (ci === 0 || ci === cols.length - 1)) continue;
+        const T = cols[ci], saved = [];
+        // 窓: その時刻の前後4列
+        const lo = cols[ci - 4] ?? (clip.loop ? cols[(ci - 4 + cols.length) % cols.length] - Math.round(L * 1e4) : cols[0]);
+        const hi = cols[ci + 4] ?? (clip.loop ? cols[(ci + 4) % cols.length] + Math.round(L * 1e4) : cols[cols.length - 1]);
+        const win = []; times.forEach((t, j) => { const x = tkey(t); if ([x - Math.round(L * 1e4), x, x + Math.round(L * 1e4)].some((y) => y >= lo && y <= hi)) win.push(j); });
+        let ok = true;
+        for (const c of all) {
+          const i = c.keys.findIndex((k) => tkey(k.t) === T); if (i < 0) continue;
+          if (c.keys.length <= 2) { ok = false; break; }
+          const k = c.keys.splice(i, 1)[0], m = c.keys.length;
+          const idx = [i - 2, i - 1, i, i + 1].map((j) => (clip.loop ? ((j % m) + m) % m : j)).filter((j, q, a) => j >= 0 && j < m && a.indexOf(j) === q && (clip.loop || (j > 0 && j < m - 1)));
+          const old = idx.map((j) => c.keys[j].v);
+          saved.push({ c, i, k, idx, old });
+          const base = win.map((j) => evalChannel(c.keys, times[j], clip, c.def)), A = win.map(() => []);
+          idx.forEach((kj, cc) => { c.keys[kj].v += 1; win.forEach((j, r) => { A[r][cc] = evalChannel(c.keys, times[j], clip, c.def) - base[r]; }); c.keys[kj].v -= 1; });
+          const d = idx.length && win.length ? solve(A, win.map((j, r) => c.ref[j] - base[r])) : [];
+          if (d.every(Number.isFinite)) idx.forEach((kj, cc) => { c.keys[kj].v += d[cc]; });
+        }
+        let e = ok ? 0 : Infinity;
+        if (ok) for (const j of win) {
+          const P = pts(poseWorld(project, clipPoseKeys(project, clip, times[j])), ids);
+          P.forEach((q, k) => { e = Math.max(e, Math.hypot(q[0] - W0p[j][k][0], q[1] - W0p[j][k][1]) / tol); });
+          for (const c of pch) e = Math.max(e, Math.abs(evalChannel(c.keys, times[j], clip, c.def) - c.ref[j]) / paramTol);
+          if (e > bestE) break;
+        }
+        const vals = saved.map((s) => s.idx.map((j) => s.c.keys[j].v));
+        for (const s of saved.reverse()) { s.idx.forEach((j, cc) => { s.c.keys[j].v = s.old[cc]; }); s.c.keys.splice(s.i, 0, s.k); }
+        saved.reverse();
+        if (e < bestE) { bestE = e; best = { T, saved: saved.map((s, n) => ({ c: s.c, i: s.i, idx: s.idx.map((j) => (j >= s.i ? j + 1 : j)), vals: vals[n] })) }; }
+      }
+      if (!best || bestE > 1) break;
+      for (const s of best.saved) { s.idx.forEach((j, cc) => { s.c.keys[j].v = s.vals[cc]; }); }
+      for (const s of best.saved) { const i = s.c.keys.findIndex((k) => tkey(k.t) === best.T); if (i >= 0) s.c.keys.splice(i, 1); }
+    }
+    return { before, after: countClipKeys(clip), times: colTimes().length };
+  }
+  // 骨: 元の動きの点を先に測る
+  const W0 = times.map((t) => poseWorld(project, clipPoseKeys(project, clip, t)));
+  for (const b of bonesSorted(project)) {
+    const tr = clip.tracks[b.id]; if (!tr) continue;
+    const ids = [b.id, ...descendants(project, b.id).map((x) => x.id)];
+    const ref = W0.map((W) => pts(W, ids));
+    for (const ch of CHANNELS) reduce(tr[ch], (j) => {
+      const P = pts(poseWorld(project, clipPoseKeys(project, clip, times[j])), ids);
+      let e = 0; P.forEach((q, k) => { e = Math.max(e, Math.hypot(q[0] - ref[j][k][0], q[1] - ref[j][k][1])); });
+      return e / tol;
+    }, DEFAULTS[ch]);
+  }
+  for (const [id, keys] of Object.entries(clip.params || {})) {
+    const prm = (project.params || []).find((x) => x.id === id), def = prm ? prm.default ?? 0 : 0;
+    const ref = times.map((t) => evalChannel(keys, t, clip, def));
+    reduce(keys, (j) => Math.abs(evalChannel(keys, times[j], clip, def) - ref[j]) / paramTol, def);
+  }
+  return { before, after: countClipKeys(clip) };
+}
+export function countClipKeys(clip) {
+  let n = 0;
+  for (const tr of Object.values(clip.tracks || {})) for (const ks of Object.values(tr)) n += ks.length;
+  for (const ks of Object.values(clip.params || {})) n += ks.length;
+  for (const tr of Object.values(clip.parts || {})) for (const ks of Object.values(tr)) n += ks.length;
+  for (const ks of Object.values(clip.deforms || {})) n += (ks.length || 0);
+  return n;
+}
+
 export function keyTimes(clip, boneId) {
   const s = new Set();
   const tr = clip.tracks[boneId];
