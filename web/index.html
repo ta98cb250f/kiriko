@@ -11,10 +11,13 @@
   <button id="btnLeft" class="mobile" title="画像・部品・骨の一覧">☰</button>
   <strong class="title">Web2D Rig</strong>
   <input id="projName" class="projname" title="プロジェクト名" value="character">
-  <button id="btnNew" class="desktop" title="新しいプロジェクト">新規</button>
-  <button id="btnOpen" class="desktop" title="保存したプロジェクト（.json）か書き出した zip を開く">開く</button>
-  <button id="btnSave" class="desktop" title="プロジェクトを .json で保存（画像も入る）">保存</button>
-  <button id="btnExport" class="primary" title="部品の画像と JSON を zip で書き出す">書き出し (zip)</button>
+  <span id="fileBar">
+    <button id="btnNew" title="新しいプロジェクト">新規</button>
+    <button id="btnOpen" title="保存したプロジェクト（.json）か書き出した zip を開く">開く</button>
+    <button id="btnSave" title="プロジェクトを .json で保存（画像も入る）">保存</button>
+    <button id="btnAddImageTop" title="画像（PNG・WebP・PSD など）を素材に読み込む">画像</button>
+    <button id="btnExport" class="primary" title="部品の画像と JSON を zip で書き出す">書き出し<span class="desktop"> (zip)</span></button>
+  </span>
   <span class="sep"></span>
   <button id="btnUndo" title="元に戻す (Ctrl+Z)">↶</button>
   <button id="btnRedo" title="やり直し (Ctrl+Shift+Z)">↷</button>
@@ -30,19 +33,15 @@
   </nav>
   <span class="grow"></span>
   <button id="btnRight" class="mobile" title="選んだものの設定">設定</button>
-  <button id="btnHelp" class="desktop" title="使い方">使い方</button>
+  <button id="btnHelp" title="使い方">?<span class="desktop">使い方</span></button>
   <input type="file" id="fileImages" accept="image/*,.psd,.psb,image/vnd.adobe.photoshop" multiple hidden>
   <input type="file" id="fileProject" accept=".json,.zip,application/json,application/zip" hidden>
 </header>
 <main>
   <aside id="left">
-    <section class="mobile-block">
-      <h3>ファイル</h3>
-      <div class="row"><button id="btnNew2">新規</button><button id="btnOpen2">開く</button><button id="btnSave2">保存</button><button id="btnHelp2">使い方</button></div>
-    </section>
     <section>
       <h3>画像 <button id="btnAddImage" class="small">読み込む</button></h3>
-      <label class="chk"><input type="checkbox" id="chkChroma" checked> 緑 (#00FF00) の背景を透明に（透過画像はそのまま）</label>
+      <label class="chk wrap"><input type="checkbox" id="chkChroma" checked> 緑 (#00FF00) の背景を透明に（透過画像はそのまま）</label>
       <ul id="imageList" class="list"></ul>
     </section>
     <section>
@@ -53,6 +52,7 @@
       <h3>骨</h3>
       <ul id="boneList" class="list"></ul>
     </section>
+    <section class="mobile-block help-block"><button id="btnHelp2">使い方</button></section>
   </aside>
   <div id="viewport">
     <canvas id="gl"></canvas>

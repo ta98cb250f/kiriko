@@ -149,6 +149,30 @@ try {
     assert.deepEqual(perrs, []);
   });
   await phone.close();
+
+  // ---------- スマートフォンの表示: 横に動かない・ファイル操作が上の段に見える ----------
+  for (const dev of ["iPhone 13", "iPhone 13 landscape", "iPhone SE"]) {
+    const c = await browser.newContext({ ...devices[dev] }), pg = await c.newPage();
+    await pg.goto(srv.base + "/"); await pg.waitForFunction(() => window.web2dRig);
+    await pg.evaluate((u) => window.web2dRig.call("add_image", { data_url: u, name: "とても長い名前の素材の画像ファイル.png" }), pngUrl);
+    await pg.evaluate(() => window.web2dRig.call("add_part", { auto_at: [150, 130], name: "とても長い名前の部品をここに置く" }));
+    await pg.waitForTimeout(300);
+    await check(`${dev}: ページも一覧・設定の欄も横にはみ出さず、ファイル操作が上の段に見える`, async () => {
+      const r = await pg.evaluate(() => {
+        const d = document.documentElement, W = d.clientWidth, out = { page: d.scrollWidth - W, body: document.body.scrollWidth - W, over: [] };
+        for (const e of document.querySelectorAll("header, main, aside, footer")) if (e.offsetWidth && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== "hidden") out.over.push(e.tagName + "#" + e.id);
+        for (const e of document.querySelectorAll("aside *")) { const r = e.getBoundingClientRect(), a = e.closest("aside").getBoundingClientRect(); if (r.width && e.offsetParent && r.right > a.right + 1) out.over.push(e.tagName + "#" + e.id + "." + e.className); }
+        const hdr = document.querySelector("header").getBoundingClientRect();
+        out.file = ["btnNew", "btnOpen", "btnSave", "btnAddImageTop", "btnExport"].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return b.width > 0 && b.top >= hdr.top && b.bottom <= hdr.bottom && b.right <= W ? null : id; }).filter(Boolean);
+        out.small = [...document.querySelectorAll("header button, #modes button")].filter((b) => b.offsetWidth && b.getBoundingClientRect().height < 32).map((b) => b.id || b.textContent);
+        return out;
+      });
+      assert.equal(r.page, 0, "ページが横に動く"); assert.equal(r.body, 0);
+      assert.deepEqual(r.over, [], "はみ出す要素"); assert.deepEqual(r.file, [], "上の段に見えないファイル操作");
+      assert.deepEqual(r.small, [], "指で押すには小さいボタン（高さ 32px 未満）");
+    });
+    await c.close();
+  }
   // ---------- 3. 本物の WebMCP ----------
   const real = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--enable-experimental-web-platform-features"] });
   try {
