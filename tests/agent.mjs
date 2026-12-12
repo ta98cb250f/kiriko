@@ -115,6 +115,60 @@ try {
     for (const p of fr.parts) assert.ok(files.has(p.image), p.image);
   });
 
+  await check("道具: get_help で案内、copy_keys でその時刻の全部のキーを別の時刻へ", async () => {
+    const list = await call("get_help");
+    assert.ok(list.topics.length >= 10 && list.topics.some((t) => t.id === "anim"));
+    const h = await call("get_help", { topic: "anim" });
+    assert.ok(h.steps.length >= 3 && /help\/anim\.jpg$/.test(h.image));
+    assert.ok(await page.evaluate((u) => fetch(u).then((r) => r.ok && r.headers.get("content-type").includes("jpeg")), h.image), "案内の画像が読める");
+    const count = (t) => page.evaluate(async (t) => { const M = await import("/js/model.js"); return M.copyFrameKeys(window.__app.project.clips[0], t).count; }, t);
+    const t0 = await page.evaluate(async () => { const M = await import("/js/model.js"); const c = window.__app.project.clips[0]; return M.allKeyTimes(c).sort((a, b) => M.copyFrameKeys(c, b).count - M.copyFrameKeys(c, a).count)[0]; });
+    const n0 = await count(t0);
+    assert.ok(n0 >= 2, "キーの多い時刻");
+    const r = await call("copy_keys", { clip: "run", time: t0, to_time: [0.9] });
+    assert.equal(r.copied, n0); assert.ok((await count(0.9)) >= n0);
+    await call("undo");
+    assert.equal(await count(0.9), 0, "undo で戻る");
+  });
+
+  await check("画面: タイムラインの一番上の「全キー」の行で選び、キーを写す → 別の時刻に貼る・消す", async () => {
+    await call("set_view", { mode: "anim", clip: "run", time: 0 });
+    await page.waitForTimeout(100);
+    const info = await page.evaluate(async () => {
+      const M = await import("/js/model.js"); const c = window.__app.project.clips[0];
+      const t = M.allKeyTimes(c).sort((a, b) => M.copyFrameKeys(c, b).count - M.copyFrameKeys(c, a).count)[0];
+      const r = document.getElementById("tlCanvas").getBoundingClientRect();
+      return { t, n: M.copyFrameKeys(c, t).count, x: r.left + 130 + ((r.width - 130 - 10) * t) / c.length, y: r.top + 20 + 9, nameX: r.left + 20 };
+    });
+    await page.mouse.click(info.x, info.y);
+    assert.ok(await page.evaluate((t) => window.__app.sel.keyAll && Math.abs(window.__app.sel.keyTime - t) < 1e-4, info.t), "全キーの行のキーが選ばれる");
+    await page.click("#btnCopyPose");
+    await call("set_view", { time: 0.9 });
+    await page.evaluate(() => { window.__app.sel.keyTime = null; });
+    await page.click("#btnPastePose");
+    const cnt = (t) => page.evaluate(async (t) => { const M = await import("/js/model.js"); return M.copyFrameKeys(window.__app.project.clips[0], t).count; }, t);
+    assert.equal(await cnt(0.9), info.n, "全部のキーが貼られる");
+    // 貼った時刻の全キーを選んで消す
+    const x9 = await page.evaluate(() => { const r = document.getElementById("tlCanvas").getBoundingClientRect(); return r.left + 130 + (r.width - 140) * 0.9 / window.__app.project.clips[0].length; });
+    await page.mouse.click(x9, info.y);
+    await page.click("#modbar button:has-text('キーを消す')");
+    assert.equal(await cnt(0.9), 0, "全キーの行で選んで消すと、その時刻のキーが全部消える");
+    assert.equal(await cnt(info.t), info.n, "元の時刻は変わらない");
+  });
+
+  await check("画面: 「?」で画像つきの案内が開き、前へ・次へで移れる", async () => {
+    await page.click("#modbar button.q");
+    await page.waitForSelector("#dlgGuide[open]");
+    assert.equal(await page.textContent("#guideTitle"), (await call("get_help", { topic: "anim" })).title);
+    await page.waitForFunction(() => document.getElementById("guideImg").complete && document.getElementById("guideImg").naturalWidth > 0);
+    assert.ok(await page.evaluate(() => document.querySelectorAll("#guideSteps li").length >= 3));
+    await page.click("#guideNext");
+    assert.notEqual(await page.textContent("#guideTitle"), (await call("get_help", { topic: "anim" })).title);
+    await page.click("#guideClose");
+    assert.equal(await page.evaluate(() => document.getElementById("dlgGuide").open), false);
+    for (const sel of ["#btnHelp", "#left h3 button.q", "#timeline button.q"]) assert.ok(await page.isVisible(sel), sel + " が見える");
+  });
+
   await check("元に戻す・誤りは説明つきのエラー・登録の取り消し", async () => {
     await call("delete_item", { kind: "part", id: "脚" });
     assert.equal((await call("get_project_summary")).parts.length, 2);
@@ -170,6 +224,15 @@ try {
       assert.equal(r.page, 0, "ページが横に動く"); assert.equal(r.body, 0);
       assert.deepEqual(r.over, [], "はみ出す要素"); assert.deepEqual(r.file, [], "上の段に見えないファイル操作");
       assert.deepEqual(r.small, [], "指で押すには小さいボタン（高さ 32px 未満）");
+    });
+    await check(`${dev}: 案内の画面が横にはみ出さず、画像が画面の幅に収まる`, async () => {
+      await pg.tap("#modbar button.q"); await pg.waitForSelector("#dlgGuide[open]");
+      await pg.waitForFunction(() => document.getElementById("guideImg").naturalWidth > 0);
+      const r = await pg.evaluate(() => { const W = document.documentElement.clientWidth, d = document.getElementById("dlgGuide").getBoundingClientRect(), im = document.getElementById("guideImg").getBoundingClientRect(), b = document.getElementById("guideClose").getBoundingClientRect();
+        return { d: [d.left, d.right], im: [im.left, im.right], W, close: b.height, font: parseFloat(getComputedStyle(document.querySelector("#guideSteps li")).fontSize) }; });
+      assert.ok(r.d[0] >= 0 && r.d[1] <= r.W + 0.5, "案内がはみ出す " + r.d); assert.ok(r.im[0] >= r.d[0] && r.im[1] <= r.d[1] + 0.5, "画像がはみ出す");
+      assert.ok(r.close >= 32, "閉じるボタンが小さい"); assert.ok(r.font >= 14, "文字が小さい " + r.font);
+      await pg.tap("#guideClose");
     });
     await c.close();
   }

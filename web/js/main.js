@@ -11,6 +11,7 @@ import { readPsd } from "./psd.js";
 import { outlineOfAlpha } from "./trace.js";
 import { saveLocal, loadLocal } from "./store.js";
 import { installAgentTools } from "./agent.js";
+import { HELP_TOPICS, HELP_FOR_MODE, helpTopic } from "./help.js";
 
 const $ = (id) => document.getElementById(id);
 const DEG = 180 / Math.PI;
@@ -527,6 +528,7 @@ function refreshModbar() {
   if (app.mode === "weight") { tog("減らす", "shift", "塗ると減る (Shift)"); tog("骨を選ぶ", "ctrl", "タップで骨を選ぶ (Ctrl)"); }
   if (app.mode === "deform") { act("形を消す", () => clearShapeAtValue(), "今の値の形を消す"); }
   if (app.mode === "anim") { tog("変形", "deform", "部品の格子・頂点を動かして、この時刻の変形のキーにする"); tog("動かす", "ctrl", "骨を回さずに動かす (Ctrl)"); tog("IK", "alt", "骨の先を目標へ（親と2本） (Alt)"); act("キーを消す", deleteKeys, "(Delete)"); }
+  const q = document.createElement("button"); q.className = "q"; q.textContent = "?"; q.title = "このモードの使い方"; q.dataset.help = HELP_FOR_MODE[app.mode] || "start"; bar.append(q);
 }
 function doDelete() {
   if (app.mode === "mesh") deleteMeshVertex();
@@ -851,6 +853,9 @@ window.addEventListener("keydown", (e) => {
   if (k === "Delete" || (k === "Backspace" && app.mode !== "source")) {
     if (app.mode !== "source" || !app.poly.length) doDelete();
   }
+  if (app.mode === "anim" && (e.ctrlKey || e.metaKey) && !e.shiftKey && (k.toLowerCase() === "c" || k.toLowerCase() === "v") && !getSelection().toString()) {
+    k.toLowerCase() === "c" ? copyFrame() : pasteFrame(); e.preventDefault(); return;
+  }
   if (app.mode === "anim") {
     if (k === "k") keySelected(); if (k === "K") keyAll();
     if (k === ",") jumpKey(-1); if (k === ".") jumpKey(1);
@@ -900,6 +905,12 @@ function keyAll() {
 function deleteKeys() {
   const clip = curClip(); if (!clip) return;
   const t = app.sel.keyTime ?? app.time;
+  if (app.sel.keyAll && app.sel.keyTime != null) {
+    const drop = (a) => a.filter((k) => Math.abs(k.t - t) > 1e-4);
+    for (const g of [...Object.values(clip.tracks || {}), ...Object.values(clip.parts || {})]) for (const ch of Object.keys(g)) g[ch] = drop(g[ch]);
+    for (const g of [clip.params || {}, clip.deforms || {}]) for (const id of Object.keys(g)) g[id] = drop(g[id]);
+    app.sel.keyTime = null; app.sel.keyAll = false; commit(); return;
+  }
   if (app.sel.keyDeform) {
     const a = clip.deforms?.[app.sel.keyDeform];
     if (a) clip.deforms[app.sel.keyDeform] = a.filter((k) => Math.abs(k.t - t) > 1e-4);
@@ -990,6 +1001,28 @@ function refreshHint() {
     deform: "パラメータを選んでスライダーを動かし、格子の点（格子がなければ頂点）をドラッグで形を作る",
     anim: app.mod.deform ? "部品を選び、格子の点（なければ頂点）をドラッグで変形のキー" : "骨をドラッグで回す・Ctrl+ドラッグで動かす・Alt+ドラッグで先を目標へ（親と2本）・Space で再生",
   }[app.mode];
+}
+
+// ---------- 使い方の案内（画像つき） ----------
+let guideId = "start";
+function openGuide(id) {
+  const t = helpTopic(id); guideId = t.id;
+  $("guideTitle").textContent = t.title;
+  $("guideLead").textContent = t.lead;
+  const nav = $("guideNav"); nav.innerHTML = "";
+  for (const x of HELP_TOPICS) { const b = document.createElement("button"); b.textContent = x.title.split("：")[0]; b.className = x.id === t.id ? "active" : ""; b.onclick = () => openGuide(x.id); nav.append(b); }
+  const img = $("guideImg");
+  $("guideFig").hidden = !t.shot;
+  if (t.shot) { img.src = `help/${t.id}.jpg`; img.alt = t.title + "の画面"; $("guideImgLink").href = img.src; }
+  const ol = $("guideSteps"); ol.innerHTML = "";
+  t.steps.forEach((s, i) => { const li = document.createElement("li"); const n = document.createElement("span"); n.className = "badge"; n.textContent = i + 1; li.append(n, document.createTextNode(s)); ol.append(li); });
+  const ul = $("guideTips"); ul.innerHTML = ""; ul.hidden = !t.tips?.length;
+  for (const s of t.tips || []) { const li = document.createElement("li"); li.textContent = s; ul.append(li); }
+  const i = HELP_TOPICS.indexOf(t);
+  $("guidePrev").disabled = i === 0; $("guideNext").textContent = i === HELP_TOPICS.length - 1 ? "閉じる" : "次へ →";
+  $("guideBody").scrollTop = 0;
+  if (!$("dlgGuide").open) $("dlgGuide").showModal();
+  nav.querySelector(".active")?.scrollIntoView({ block: "nearest", inline: "center" });
 }
 
 // ---------- 画像の読み込み ----------
@@ -1274,7 +1307,7 @@ function refreshProps() {
       el.append(field("X", r2(o.x), (v) => M.setKey(ensureClip(), b.id, "x", t(), v), { type: "number" }));
       el.append(field("Y", r2(o.y), (v) => M.setKey(ensureClip(), b.id, "y", t(), v), { type: "number" }));
       el.append(field("伸び", r2(o.sx), (v) => M.setKey(ensureClip(), b.id, "sx", t(), v || 1), { type: "number", step: 0.05 }));
-      el.append(row(button("キー", keySelected), button("この骨のキーを消す", () => { app.sel.keyBone = b.id; deleteKeys(); app.sel.keyBone = null; })));
+      el.append(row(button("キー", keySelected), button("この骨のキーを消す", () => { app.sel.keyBone = b.id; app.sel.keyAll = false; deleteKeys(); app.sel.keyBone = null; })));
     }
   }
   if (app.mode === "anim") easeProps(el);
@@ -1384,11 +1417,14 @@ function deformProps(el) {
 const tlc = $("tlCanvas"), tg = tlc.getContext("2d");
 const TL = { left: 130, row: 18, top: 20 };
 function selectRow(row) {
+  if (row.kind === "all") return;
   if (row.kind === "bone") app.sel.boneId = row.id; else if (row.kind === "part") app.sel.partId = row.id; else if (row.kind === "param") app.sel.paramId = row.id;
   else if (row.kind === "deform") { const [kind, id] = row.id.split(":"); const part = kind === "part" ? P().parts.find((x) => x.id === id) : P().parts.find((x) => x.deformer === id); if (part) app.sel.partId = part.id; app.sel.deformKey = row.id; }
 }
 function tlRows() {
   const p = P(), clip = curClip(), rows = [];
+  // 一番上は「全キー」の行: その時刻の全部のキー（骨・パラメータ・部品・変形）をまとめて選ぶ・動かす・消す・写す
+  if (clip) rows.push({ kind: "all", id: "*", name: "全キー", times: M.allKeyTimes(clip) });
   for (const b of M.bonesSorted(p)) rows.push({ kind: "bone", id: b.id, name: b.name, times: clip ? M.keyTimes(clip, b.id) : [] });
   if (clip && clip.parts) for (const part of p.parts) {
     const tr = clip.parts[part.id]; if (!tr) continue;
@@ -1422,12 +1458,14 @@ function drawTimeline() {
   }
   rows.forEach((r, i) => {
     const y = TL.top + i * TL.row;
-    const sel = (r.kind === "bone" && r.id === app.sel.boneId) || (r.kind === "part" && r.id === app.sel.partId) || (r.kind === "param" && r.id === app.sel.paramId) || (r.kind === "deform" && r.id === app.sel.deformKey);
-    tg.fillStyle = sel ? "#262d44" : i % 2 ? "#161920" : "#191c24"; tg.fillRect(0, y, w, TL.row);
-    tg.fillStyle = sel ? "#ffffff" : "#c9cfdc"; tg.fillText(r.name, 6, y + 13);
+    const sel = (r.kind === "all" && app.sel.keyAll && app.sel.keyTime != null) || (r.kind === "bone" && r.id === app.sel.boneId) || (r.kind === "part" && r.id === app.sel.partId) || (r.kind === "param" && r.id === app.sel.paramId) || (r.kind === "deform" && r.id === app.sel.deformKey);
+    const all = r.kind === "all";
+    tg.fillStyle = sel ? "#262d44" : all ? "#1f2330" : i % 2 ? "#161920" : "#191c24"; tg.fillRect(0, y, w, TL.row);
+    if (all) { tg.fillStyle = "#2c3242"; tg.fillRect(0, y + TL.row - 1, w, 1); }
+    tg.fillStyle = sel ? "#ffffff" : all ? "#ffb86b" : "#c9cfdc"; tg.font = (all ? "600 " : "") + "11px Inter, system-ui, -apple-system, \"Hiragino Sans\", \"Noto Sans JP\", sans-serif"; tg.fillText(r.name, 6, y + 13);
     for (const t of r.times) {
-      const x = X(t), on = app.sel.keyTime !== null && Math.abs(app.sel.keyTime - t) < 1e-4 && sel;
-      tg.fillStyle = on ? "#ffd166" : "#8aa2ff"; tg.beginPath(); tg.moveTo(x, y + 3); tg.lineTo(x + 5, y + 9); tg.lineTo(x, y + 15); tg.lineTo(x - 5, y + 9); tg.closePath(); tg.fill();
+      const x = X(t), on = app.sel.keyTime !== null && Math.abs(app.sel.keyTime - t) < 1e-4 && (sel || app.sel.keyAll);
+      tg.fillStyle = on ? "#ffd166" : all ? "#ffb86b" : "#8aa2ff"; tg.beginPath(); tg.moveTo(x, y + 3); tg.lineTo(x + 5, y + 9); tg.lineTo(x, y + 15); tg.lineTo(x - 5, y + 9); tg.closePath(); tg.fill();
     }
   });
   const x = X(app.time); tg.fillStyle = "#ff7a85"; tg.fillRect(x - 0.5, 0, 1.5, h);
@@ -1450,10 +1488,10 @@ tlc.addEventListener("pointerdown", (e) => {
   const hit = row.times.find((t) => Math.abs(X(t) - x) < (e.pointerType === "touch" ? 12 : 6));
   selectRow(row);
   if (hit !== undefined) {
-    app.sel.keyTime = hit; app.sel.keyBone = row.kind === "bone" ? row.id : null; app.sel.keyPart = row.kind === "part" ? row.id : null; app.sel.keyParam = row.kind === "param" ? row.id : null; app.sel.keyDeform = row.kind === "deform" ? row.id : null;
+    app.sel.keyTime = hit; app.sel.keyAll = row.kind === "all"; app.sel.keyBone = row.kind === "bone" ? row.id : null; app.sel.keyPart = row.kind === "part" ? row.id : null; app.sel.keyParam = row.kind === "param" ? row.id : null; app.sel.keyDeform = row.kind === "deform" ? row.id : null;
     setTime(hit);
     tlDrag = { kind: "key", row, from: hit, T, moved: false };
-  } else { app.sel.keyTime = null; setTime(T(x)); tlDrag = { kind: "time", T }; }
+  } else { app.sel.keyTime = null; app.sel.keyAll = false; setTime(T(x)); tlDrag = { kind: "time", T }; }
   changed(); drawTimeline();
 });
 tlc.addEventListener("pointermove", (e) => {
@@ -1464,7 +1502,9 @@ tlc.addEventListener("pointermove", (e) => {
   // キーの時刻を動かす（同じ行の、その時刻のキーを全部）
   const clip = curClip(), from = tlDrag.from;
   const rk = tlDrag.row.kind;
-  const groups = rk === "bone" ? [clip.tracks[tlDrag.row.id] || {}] : rk === "part" ? [clip.parts[tlDrag.row.id] || {}] : rk === "deform" ? [{ k: (clip.deforms || {})[tlDrag.row.id] || [] }] : [{ k: (clip.params || {})[tlDrag.row.id] || [] }];
+  const groups = rk === "all" ? [...Object.values(clip.tracks || {}), ...Object.values(clip.parts || {}), clip.params || {}, clip.deforms || {}] : rk === "bone" ? [clip.tracks[tlDrag.row.id] || {}] : rk === "part" ? [clip.parts[tlDrag.row.id] || {}] : rk === "deform" ? [{ k: (clip.deforms || {})[tlDrag.row.id] || [] }] : [{ k: (clip.params || {})[tlDrag.row.id] || [] }];
+  // 全キーの行は、動かす先の時刻にキーが1つでもあれば動かさない（一部だけ動くと姿勢が崩れる）
+  if (rk === "all" && groups.some((g) => Object.values(g).some((keys) => keys.some((k) => Math.abs(k.t - t) < 1e-4)))) return;
   for (const g of groups) for (const keys of Object.values(g)) {
     if (keys.some((k) => Math.abs(k.t - t) < 1e-4)) continue;
     keys.forEach((k) => { if (Math.abs(k.t - from) < 1e-4) k.t = t; });
@@ -1505,13 +1545,19 @@ $("btnExport").onclick = () => {
 };
 $("btnVideo").onclick = () => { $("dlgExport").close("cancel"); exportVideo().catch((er) => alert("動画を書き出せませんでした: " + er.message)); };
 $("dlgExport").addEventListener("close", () => { if ($("dlgExport").returnValue === "ok") doExport().catch((er) => alert("書き出せませんでした: " + er.message)); });
-$("btnHelp").onclick = () => $("dlgHelp").showModal();
+$("btnHelp").onclick = () => openGuide("start");
 $("btnLeft").onclick = () => { document.body.classList.toggle("show-left"); document.body.classList.remove("show-right"); };
 $("btnRight").onclick = () => { document.body.classList.toggle("show-right"); document.body.classList.remove("show-left"); };
 // 引き出しの外（描く画面）に触れたら閉じる
 ov.addEventListener("pointerdown", () => document.body.classList.remove("show-left", "show-right"), true);
 $("btnAddImageTop").onclick = () => $("fileImages").click();
-$("btnHelp2").onclick = () => $("dlgHelp").showModal();
+$("btnHelp2").onclick = () => openGuide("start");
+// 「?」ボタン（data-help の項目を開く）
+document.addEventListener("click", (e) => { const q = e.target.closest("button.q[data-help]"); if (!q) return; e.preventDefault(); e.stopPropagation(); openGuide(q.dataset.help); }, true);
+$("guideClose").onclick = () => $("dlgGuide").close();
+$("guidePrev").onclick = () => { const i = HELP_TOPICS.findIndex((t) => t.id === guideId); openGuide(HELP_TOPICS[Math.max(0, i - 1)].id); };
+$("guideNext").onclick = () => { const i = HELP_TOPICS.findIndex((t) => t.id === guideId); if (i >= HELP_TOPICS.length - 1) $("dlgGuide").close(); else openGuide(HELP_TOPICS[i + 1].id); };
+$("dlgGuide").addEventListener("click", (e) => { if (e.target === $("dlgGuide")) $("dlgGuide").close(); }); // 外側をタップで閉じる
 $("btnUndo").onclick = undo; $("btnRedo").onclick = redo;
 $("projName").onchange = (e) => { P().name = e.target.value; commit(); };
 document.querySelectorAll("#modes button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
@@ -1526,13 +1572,25 @@ $("playSpeed").onchange = (e) => (app.speed = parseFloat(e.target.value));
 $("btnPlay").onclick = () => { if (app.mode !== "anim") setMode("anim"); togglePlay(); };
 $("btnPrevKey").onclick = () => jumpKey(-1); $("btnNextKey").onclick = () => jumpKey(1);
 $("btnKeyBone").onclick = keySelected; $("btnKeyAll").onclick = keyAll; $("btnKeyDel").onclick = deleteKeys;
-$("btnCopyPose").onclick = () => { app.clipboard = M.clipPose(P(), curClip(), app.time, { physics: false }); flash("姿勢を写しました"); };
-$("btnPastePose").onclick = () => {
-  if (!app.clipboard) return flash("先に「姿勢を写す」");
-  const clip = ensureClip(), t = snapTime(app.time);
-  for (const [id, o] of Object.entries(app.clipboard)) for (const ch of M.CHANNELS) M.setKey(clip, id, ch, t, o[ch] ?? M.DEFAULTS[ch]);
-  commit();
-};
+// その時刻の全部のキー（骨・パラメータ・部品・変形、緩急も）を写す・貼る。キーが無い時刻では、その時刻の骨の姿勢を写す
+function copyFrame() {
+  const clip = curClip(); if (!clip) return flash("アニメがありません");
+  const t = app.sel.keyTime ?? snapTime(app.time);
+  let data = M.copyFrameKeys(clip, t), what = `${data.count} 個のキーを写しました`;
+  if (!data.count) {
+    data = { bones: {}, params: {}, parts: {}, deforms: {} };
+    for (const [id, o] of Object.entries(M.clipPose(P(), clip, t, { physics: false }))) { data.bones[id] = {}; for (const ch of M.CHANNELS) data.bones[id][ch] = { v: o[ch] ?? M.DEFAULTS[ch] }; }
+    what = "キーが無い時刻なので、骨の姿勢を写しました";
+  }
+  app.clipboard = data; flash(what);
+}
+function pasteFrame() {
+  if (!app.clipboard) return flash("先に「キーを写す」");
+  const clip = ensureClip(), n = M.pasteFrameKeys(clip, app.clipboard, snapTime(app.time));
+  commit(); flash(`${n} 個のキーを貼りました`);
+}
+$("btnCopyPose").onclick = copyFrame;
+$("btnPastePose").onclick = pasteFrame;
 $("chkOnion").onchange = redraw;
 // タブを閉じる・隠すときはすぐ保存する
 const flushSave = () => { clearTimeout(saveTimer); saveLocal(P()).catch(() => {}); };

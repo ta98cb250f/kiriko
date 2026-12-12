@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 
 export const web = join(dirname(fileURLToPath(import.meta.url)), "..", "web");
-const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png" };
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml" };
 
 export async function serveWeb() {
   const server = createServer((req, res) => {

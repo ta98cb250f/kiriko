@@ -334,4 +334,20 @@ for (const file of EXTRA_PROJECTS) {
   }
   assert.throws(() => projectFromExport({ ...js, format: "other" }, () => new Uint8Array()));
 }
+// 1つの時刻の全部のキーを写す・貼る（骨・パラメータ・部品・変形、緩急も。キーの無い対象は変えない）
+{
+  const c = { tracks: { b1: { rot: [{ t: 0, v: 0 }, { t: 0.5, v: 1, ease: "in" }], x: [{ t: 0.2, v: 3 }] } }, params: { p1: [{ t: 0.5, v: 0.7 }] },
+    parts: { a: { opacity: [{ t: 0.5, v: 0.3 }], z: [{ t: 0, v: 1 }] } }, deforms: { "part:a": [{ t: 0.5, v: [[1, 2]] }] } };
+  const d = M.copyFrameKeys(c, 0.5);
+  assert.equal(d.count, 4);
+  assert.deepEqual(d.bones, { b1: { rot: { v: 1, ease: "in" } } });
+  const c2 = { tracks: { b1: { rot: [{ t: 0.8, v: 9, ease: "out" }] } } };
+  assert.equal(M.pasteFrameKeys(c2, d, 0.8), 4);
+  assert.deepEqual(c2.tracks.b1.rot, [{ t: 0.8, v: 1, ease: "in" }]);
+  assert.deepEqual(c2.params.p1, [{ t: 0.8, v: 0.7 }]); assert.deepEqual(c2.parts.a.opacity, [{ t: 0.8, v: 0.3 }]);
+  c2.deforms["part:a"][0].v[0][0] = 99; assert.equal(c.deforms["part:a"][0].v[0][0], 1, "写したものは元と別のオブジェクト");
+  M.pasteFrameKeys(c, d, 0); assert.deepEqual(c.tracks.b1.rot.map((k) => k.t), [0, 0.5]); assert.equal(c.tracks.b1.x.length, 1);
+  assert.deepEqual(c.parts.a.z, [{ t: 0, v: 1 }]);
+  assert.equal(M.copyFrameKeys(c, 0.33).count, 0);
+}
 console.log("ok");

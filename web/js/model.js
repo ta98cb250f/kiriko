@@ -424,6 +424,39 @@ export function allKeyTimes(clip) {
   return [...s].sort((a, b) => a - b);
 }
 
+// ---- 1つの時刻の全部のキー（骨・パラメータ・部品・変形）を写す・貼る ----
+// 写したもの: { bones: {骨id: {ch: {v, ease}}}, params: {id: {v, ease}}, parts: {部品id: {ch: {v, ease}}}, deforms: {key: {v, ease}} }
+// その時刻にキーが無い対象は入らない（貼っても今のキーを変えない）。緩急（ease）もそのまま写す。
+export function copyFrameKeys(clip, t, eps = 1e-4) {
+  const at = (keys) => (keys || []).find((k) => Math.abs(k.t - t) < eps);
+  const pick = (k) => ({ v: structuredClone(k.v), ...(k.ease != null ? { ease: structuredClone(k.ease) } : {}) });
+  const out = { bones: {}, params: {}, parts: {}, deforms: {} };
+  let n = 0;
+  for (const [id, tr] of Object.entries(clip.tracks || {})) for (const ch of CHANNELS) { const k = at(tr[ch]); if (k) { (out.bones[id] ||= {})[ch] = pick(k); n++; } }
+  for (const [id, keys] of Object.entries(clip.params || {})) { const k = at(keys); if (k) { out.params[id] = pick(k); n++; } }
+  for (const [id, pt] of Object.entries(clip.parts || {})) for (const [ch, keys] of Object.entries(pt)) { const k = at(keys); if (k) { (out.parts[id] ||= {})[ch] = pick(k); n++; } }
+  for (const [key, keys] of Object.entries(clip.deforms || {})) { const k = at(keys); if (k) { out.deforms[key] = pick(k); n++; } }
+  out.count = n;
+  return out;
+}
+
+export function pasteFrameKeys(clip, data, t, eps = 1e-4) {
+  const put = (keys, src) => {
+    const k = keys.find((q) => Math.abs(q.t - t) < eps), v = structuredClone(src.v);
+    const nk = k || { t }; nk.v = v;
+    if (src.ease != null) nk.ease = structuredClone(src.ease); else delete nk.ease;
+    if (!k) keys.push(nk);
+    keys.sort((a, b) => a.t - b.t);
+  };
+  let n = 0;
+  clip.tracks ||= {};
+  for (const [id, chs] of Object.entries(data.bones || {})) for (const [ch, src] of Object.entries(chs)) { clip.tracks[id] ||= {}; put((clip.tracks[id][ch] ||= []), src); n++; }
+  for (const [id, src] of Object.entries(data.params || {})) { clip.params ||= {}; put((clip.params[id] ||= []), src); n++; }
+  for (const [id, chs] of Object.entries(data.parts || {})) for (const [ch, src] of Object.entries(chs)) { clip.parts ||= {}; clip.parts[id] ||= {}; put((clip.parts[id][ch] ||= []), src); n++; }
+  for (const [key, src] of Object.entries(data.deforms || {})) { clip.deforms ||= {}; put((clip.deforms[key] ||= []), src); n++; }
+  return n;
+}
+
 export function hitPart(project, partStates, posedVerts, p) {
   const order = project.parts.slice().sort((a, b) => partStates[b.id].z - partStates[a.id].z);
   for (const part of order) {
