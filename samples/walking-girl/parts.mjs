@@ -12,9 +12,8 @@ export const PARTS = [
   { key: "leg_far_thigh", name: "奥の腿" }, { key: "leg_far_shin", name: "奥のすね" }, { key: "leg_far_foot", name: "奥の足" },
   { key: "leg_near_thigh", name: "手前の腿" }, { key: "leg_near_shin", name: "手前のすね" }, { key: "leg_near_foot", name: "手前の足" },
   { key: "skirt", name: "スカート" },
-  { key: "head", name: "頭" },
-  // 胴は頭より前に描く: 首は頭の部品と一体で、首の下端をパーカーの襟で隠す（首のつなぎ目を見せない）
   { key: "torso", name: "胴" },
+  { key: "head", name: "頭" },
   { key: "eye_open", name: "開いた目" }, { key: "eye_closed", name: "閉じた目" },
   { key: "ribbon", name: "リボン" },
   { key: "arm_near_upper", name: "手前の上腕" }, { key: "arm_near_fore", name: "手前の前腕" }, { key: "arm_near_hand", name: "手前の手" },
