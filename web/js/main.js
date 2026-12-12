@@ -1096,6 +1096,17 @@ async function openProject(obj) {
   // 両方の画面（素材・組み立て）を合わせる
   const m = app.mode; app.mode = "layout"; fitView(); app.mode = "source"; fitView(); app.mode = m; redraw();
 }
+// 見本（公開先では samples/ に置く。Pages のワークフローが samples/walking-girl から写す）
+export const SAMPLES = { "walking-girl": { name: "横向きに歩く少女", url: "samples/walking-girl/walk.chara.json" } };
+async function openSample(id) {
+  const s = SAMPLES[id]; if (!s) throw new Error("見本がありません: " + id);
+  flash("見本を読み込み中…");
+  const r = await fetch(new URL(s.url, document.baseURI));
+  if (!r.ok) throw new Error(`${s.url} を読めません（${r.status}）`);
+  await openProject(await r.json());
+  setMode("anim"); fitView();
+  flash(`見本「${s.name}」を開きました`);
+}
 // zip の中のファイルの情報（character.json の files 欄）
 const FILE_KIND = { "FORMAT.md": ["format-doc", "text/markdown"], "project.chara.json": ["tool-project", "application/json"] };
 function filesMeta(files, tex, names) {
@@ -1537,7 +1548,12 @@ $("fileProject").onchange = async (e) => {
   } catch (er) { alert("開けませんでした: " + er.message); }
 };
 $("btnSave").onclick = saveProjectFile;
-$("btnNew").onclick = () => { if (!confirm("今のプロジェクトを閉じて新しく始めますか（保存していない変更は消えます）")) return; openProject(M.newProject()); };
+$("btnNew").onclick = () => { $("dlgNew").returnValue = ""; $("dlgNew").showModal(); };
+$("dlgNew").addEventListener("close", () => {
+  const v = $("dlgNew").returnValue;
+  if (v === "empty") openProject(M.newProject()).then(() => setMode("source"));
+  else if (SAMPLES[v]) openSample(v).catch((er) => alert("見本を開けませんでした: " + er.message));
+});
 $("btnExport").onclick = () => {
   if (!P().parts.length) return flash("部品がありません");
   $("expScale").value = P().settings.exportScale ?? 1; $("expFps").value = P().settings.fps ?? 30;
@@ -1623,8 +1639,17 @@ function loop(now) {
   changed(true);
   fitView();
   requestAnimationFrame(loop);
+  // ?sample=walking-girl で見本を開く（作業中の部品があるときは確かめる）
+  const sampleId = new URLSearchParams(location.search).get("sample");
+  if (sampleId) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    if (!SAMPLES[sampleId]) flash("見本がありません: " + sampleId);
+    else if (!P().parts.length || confirm(`見本「${SAMPLES[sampleId].name}」を開きますか（今のプロジェクトは閉じます）`)) {
+      try { await openSample(sampleId); } catch (e) { alert("見本を開けませんでした: " + e.message); }
+    }
+  }
   // AI の道具（WebMCP。対応していないブラウザでは window.web2dRig からだけ使える）
-  installAgentTools({ app, M, P, images, commit, undo, redo, openProject, setMode, setTime, fitView, addImageSrc, importPsdBytes, buildExport, renderStill, flash, outlineAt, snapTime });
+  installAgentTools({ app, M, P, images, commit, undo, redo, openProject, openSample, SAMPLES, setMode, setTime, fitView, addImageSrc, importPsdBytes, buildExport, renderStill, flash, outlineAt, snapTime });
 })();
 
 export { app, matAngle };

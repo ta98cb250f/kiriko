@@ -90,6 +90,8 @@ dialog label:has(> input[type=checkbox]) { justify-content: flex-start; align-it
 dialog input[type=checkbox] { width: auto; }
 input[type=color] { width: 64px; height: 30px; padding: 2px; cursor: pointer; }
 dialog p, dialog .hint { color: var(--muted); }
+dialog .choices { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+dialog .choices button { min-height: 44px; }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin-bottom: 0; }
 .help li { margin: 6px 0; color: #c9cfdc; }
 .help b { color: var(--text); }
