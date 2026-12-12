@@ -1,5 +1,5 @@
 // 検査用の見本のプロジェクト: 縞模様の PNG（node で作る）から胴・腕・脚の部品、骨、アニメを組み立てる。
-// 骨のキー・緩急・格子と形・アニメの中の変形・不透明度・描く順・揺れ物をすべて使う。
+// 骨のキー・緩急・格子と形・アニメの中の変形・不透明度・描く順・揺れ物・グルーをすべて使う。
 import { deflateSync } from "node:zlib";
 import * as M from "../web/js/model.js";
 
@@ -59,5 +59,7 @@ export function sampleProject() {
   M.setDeformKey(c, "part:" + arm.id, 0.7, arm.mesh.verts.map(() => [0, 0]));
   M.setPartKey(c, arm.id, "opacity", 0, 0.4); M.setPartKey(c, arm.id, "opacity", 0.5, 1);
   M.setPartKey(c, arm.id, "z", 0.6, -100);
+  // グルー: 胴の下の縁と脚の上の縁（揺れ物の脚が離れても継ぎ目が開かない）
+  M.newGlue(p, torso, leg, { radius: 12, weight: 0.3 });
   return p;
 }

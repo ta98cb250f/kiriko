@@ -12,7 +12,7 @@ export function newProject() {
   return {
     format: "web2d-rig-project", version: 1, name: "character",
     images: [], parts: [], bones: [], clips: [],
-    deformers: [], params: [], shapes: [],
+    deformers: [], params: [], shapes: [], glues: [],
     settings: { exportScale: 1, fps: 30, meshStep: 40 },
   };
 }
@@ -208,6 +208,87 @@ export function skinnedVerts(project, part, S, values, anim) {
     }
     return s > 1e-6 ? [x / s, y / s] : p;
   });
+}
+
+// ---- グルー（2つの部品の継ぎ目の頂点をつなぐ） ----
+// glue = { id, a, b（部品の id）, pairs: [[A の頂点, B の頂点]], weight 0〜1, radius（組を作る距離）, spread（まわりへ広げる距離） }。
+// スキニングの後に、組ごとに q = (1−w)·A′ + w·B′ を求め、A′ = q − w·r、B′ = q + (1−w)·r とする（r = B の休み − A の休み）。
+// 休みの姿勢では何も変わらず、動くと継ぎ目の2点が休みのときの位置関係のまま一緒に動く。w = 0 なら B が A に付いていき、1 なら A が B に付いていく。
+export function gluePairs(project, a, b, radius) {
+  const A = restVerts(a), B = restVerts(b), r2 = radius * radius, cand = [];
+  for (let i = 0; i < A.length; i++) for (let j = 0; j < B.length; j++) {
+    const d = (A[i][0] - B[j][0]) ** 2 + (A[i][1] - B[j][1]) ** 2;
+    if (d <= r2) cand.push([d, i, j]);
+  }
+  cand.sort((x, y) => x[0] - y[0]);
+  const ua = new Set(), ub = new Set(), out = [];
+  for (const [, i, j] of cand) if (!ua.has(i) && !ub.has(j)) { ua.add(i); ub.add(j); out.push([i, j]); }
+  return out.sort((x, y) => x[0] - y[0]);
+}
+export function newGlue(project, a, b, opts = {}) {
+  if (a.id === b.id) throw new Error("同じ部品どうしはつなげません");
+  const radius = opts.radius ?? Math.max(4, Math.round((project.settings.meshStep || 40) / 2));
+  const g = { id: uid("g"), name: opts.name || `${a.name}＋${b.name}`, a: a.id, b: b.id, weight: opts.weight ?? 0.5, radius, spread: opts.spread ?? radius * 2, pairs: opts.pairs || gluePairs(project, a, b, radius) };
+  (project.glues ||= []).push(g);
+  return g;
+}
+// 部品の頂点が変わったら、その部品のグルーの組を半径で作り直す
+export function syncGlues(project, part) {
+  for (const g of project.glues || []) {
+    if (g.a !== part.id && g.b !== part.id) continue;
+    const a = project.parts.find((x) => x.id === g.a), b = project.parts.find((x) => x.id === g.b);
+    if (a && b) g.pairs = gluePairs(project, a, b, g.radius);
+  }
+}
+// 消えた部品のグルーと、頂点の番号が外れた組を除く
+export function cleanGlues(project) {
+  const byId = Object.fromEntries(project.parts.map((x) => [x.id, x]));
+  project.glues = (project.glues || []).filter((g) => byId[g.a] && byId[g.b] && g.a !== g.b);
+  for (const g of project.glues) g.pairs = g.pairs.filter(([i, j]) => i < byId[g.a].mesh.verts.length && j < byId[g.b].mesh.verts.length);
+}
+// verts: { 部品の id: スキニング後の頂点 }。グルーを順に当てる（書き換えて返す）。
+// spread px > 0 なら、組の頂点の動き δ を、同じ部品の組でない頂点へ休みの距離 d で弱めて配る:
+// f = (1 + cos(π d / spread)) / 2（d < spread）、δ_k = max f · Σ f δ / Σ f（継ぎ目のまわりが折れずになめらかにつながる）
+export function glueSpread(R, idx, spread) {
+  if (!(spread > 0)) return null;
+  const set = new Set(idx), out = [];
+  for (let k = 0; k < R.length; k++) {
+    if (set.has(k)) continue;
+    const ws = [];
+    idx.forEach((i, n) => { const d = Math.hypot(R[k][0] - R[i][0], R[k][1] - R[i][1]); if (d < spread) ws.push([n, (1 + Math.cos((Math.PI * d) / spread)) / 2]); });
+    if (ws.length) out.push([k, ws]);
+  }
+  return out;
+}
+export function applyGlues(project, verts) {
+  for (const g of project.glues || []) {
+    const A = verts[g.a], B = verts[g.b];
+    if (!A || !B || !g.pairs.length) continue;
+    const a = project.parts.find((x) => x.id === g.a), b = project.parts.find((x) => x.id === g.b);
+    const RA = restVerts(a), RB = restVerts(b), w = Math.max(0, Math.min(1, g.weight ?? 0.5));
+    const pairs = g.pairs.filter(([i, j]) => A[i] && B[j]), dA = [], dB = [];
+    for (const [i, j] of pairs) {
+      const rx = RB[j][0] - RA[i][0], ry = RB[j][1] - RA[i][1];
+      const qx = (1 - w) * A[i][0] + w * B[j][0], qy = (1 - w) * A[i][1] + w * B[j][1];
+      const na = [qx - w * rx, qy - w * ry], nb = [qx + (1 - w) * rx, qy + (1 - w) * ry];
+      dA.push([na[0] - A[i][0], na[1] - A[i][1]]); dB.push([nb[0] - B[j][0], nb[1] - B[j][1]]);
+      A[i] = na; B[j] = nb;
+    }
+    for (const [V, R, idx, D] of [[A, RA, pairs.map((x) => x[0]), dA], [B, RB, pairs.map((x) => x[1]), dB]]) {
+      for (const [k, ws] of glueSpread(R, idx, g.spread) || []) {
+        let sx = 0, sy = 0, sw = 0, mx = 0;
+        for (const [n, f] of ws) { sx += f * D[n][0]; sy += f * D[n][1]; sw += f; mx = Math.max(mx, f); }
+        V[k] = [V[k][0] + (mx * sx) / sw, V[k][1] + (mx * sy) / sw];
+      }
+    }
+  }
+  return verts;
+}
+// 全部の部品の今の頂点（格子 → 頂点の形 → スキニング → グルー）
+export function posedVerts(project, S, values, anim) {
+  const verts = {};
+  for (const part of project.parts) verts[part.id] = skinnedVerts(project, part, S, values, anim);
+  return applyGlues(project, verts);
 }
 
 // ---- アニメーション ----
@@ -629,7 +710,7 @@ export function hitPart(project, partStates, posedVerts, p) {
 // 順番: 部品の休みの頂点 → 格子で曲げる → 部品の頂点の形を足す → 骨でスキニング
 
 export function ensureDeformData(project) {
-  project.deformers ||= []; project.params ||= []; project.shapes ||= [];
+  project.deformers ||= []; project.params ||= []; project.shapes ||= []; project.glues ||= [];
   for (const c of project.clips) { c.params ||= {}; c.deforms ||= {}; }
   return project;
 }

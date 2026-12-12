@@ -58,7 +58,7 @@ export function projectFromExport(ex, getFile) {
   const S = ex.scale || 1;
   const proj = {
     format: "web2d-rig-project", version: 1, name: ex.name || "character",
-    images: [], parts: [], bones: [], clips: [], deformers: [], params: [], shapes: [],
+    images: [], parts: [], bones: [], clips: [], deformers: [], params: [], shapes: [], glues: [],
     ...(ex.description ? { description: ex.description } : {}),
     settings: { exportScale: S, fps: ex.animations?.[0]?.baked?.fps || 30, meshStep: 40 },
   };
@@ -93,6 +93,7 @@ export function projectFromExport(ex, getFile) {
       ...(pt.deformer && defId[pt.deformer] ? { deformer: defId[pt.deformer] } : {}),
     });
   }
+  for (const g of ex.glues || []) if (partId[g.partA] && partId[g.partB]) proj.glues.push({ id: uid("g"), name: g.name, a: partId[g.partA], b: partId[g.partB], weight: g.weight ?? 0.5, spread: (g.spread || 0) / S, radius: 10, pairs: g.pairs.map((x) => x.slice()), ...dsc(g) });
   const targetId = (kind, name) => (kind === "part" ? partId[name] : defId[name]);
   for (const sh of ex.shapes || []) {
     const tid = targetId(sh.target, sh.name);

@@ -61,7 +61,8 @@ Load images → cut parts → layout and draw order → mesh → bones → weigh
   - For each parameter value (e.g. "torso twist"), you store a shape: offsets of lattice points or of the part's own vertices.
   - Between stored values the shapes blend linearly, and several parameters add together.
   - Lattice offsets reach the vertices through bicubic Catmull-Rom interpolation.
-  - Evaluation order: lattice → vertex shapes → bone skinning.
+  - Evaluation order: lattice → vertex shapes → bone skinning → glue.
+- **Glue**: pairs nearby seam vertices of two parts. After skinning, each pair moves together, keeping its rest offset, so the seam never opens. The weight decides which part leads, and spread eases nearby vertices along.
   - Shapes can also be keyed directly inside an animation.
 - **Animation**:
   - Keys for bone rotation, position and stretch, parameters, part opacity and draw order.
@@ -136,13 +137,14 @@ await web2dRig.call("render_frame", { time: 0.25 });                       // ch
 | `add_param` | Adds a parameter (e.g. torso twist) |
 | `add_deformer` | Adds a cols×rows lattice deformer around parts (bicubic Catmull-Rom) |
 | `set_shape` | Stores the shape (offsets) for a parameter value |
+| `add_glue` / `update_glue` | Glues the seam vertices of two parts so the seam stays closed while they move separately (weight, radius, spread) |
 | `add_clip` / `update_clip` | Adds an animation (1 s, looping, smooth by default) or changes its name, length, loop or interpolation |
 | `set_keys` | Sets many keys at once: bones, parameters, opacity, draw order and deforms, each with optional easing |
 | `delete_keys` | Deletes keys |
 | `copy_keys` | Copies every key at one time (bones, parameters, parts and deforms, with easing) to other times or another animation |
 | `simplify_keys` | Thins out bone and parameter keys while the motion stays within a tolerance (px), refitting the remaining keys. `same_times` keeps keys at the same times for every bone |
 | `get_pose` | Returns bone values, parameter values and part states for an animation at a given time (optionally with spring motion) |
-| `delete_item` | Deletes a part, bone, image, parameter, lattice or animation, along with its keys, shapes and weights |
+| `delete_item` | Deletes a part, bone, image, parameter, lattice, glue or animation, along with its keys, shapes, weights and glues |
 | `set_view` | Changes what the screen shows (mode, animation, time, selection). For humans watching; data is unchanged |
 | `get_help` | The on-screen help: the topic list, or one topic's text with the URL of its annotated screenshot |
 | `export_zip` | Builds the export zip (`character.json`, `parts/*.png`, `FORMAT.md`, `project.chara.json`, optional `sprites/`) |

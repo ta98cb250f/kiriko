@@ -132,6 +132,9 @@ export function exportJson(project, tex, opts = {}) {
       param: qName[sh.param], value: r4(sh.value), target: sh.target.kind, name: sh.target.kind === "part" ? pName[sh.target.id] : dName[sh.target.id],
       offsets: sh.offsets.map((o) => [r4(o[0] * S), r4(o[1] * S)]),
     })),
+    glues: (project.glues || []).filter((g) => pName[g.a] && pName[g.b] && g.pairs.length).map((g) => ({
+      name: g.name || `${pName[g.a]}+${pName[g.b]}`, ...desc(g), partA: pName[g.a], partB: pName[g.b], weight: r4(Math.max(0, Math.min(1, g.weight ?? 0.5))), spread: r4((g.spread || 0) * S), pairs: g.pairs.map((x) => x.slice()),
+    })),
   };
   addSummaries(out);
   return out;
@@ -156,6 +159,7 @@ export function addSummaries(o) {
     if (a.parts.length) what.push(`部品 ${list(a.parts)} の頂点を直接動かす`);
     q.summary = `パラメータ「${q.name}」。値は ${q.min}〜${q.max}（既定 ${q.default} で元の形）。${what.length ? what.join("。") : "まだ形がない"}。形を登録した値: ${list(q.shapeValues.map(String))}。キーのあるアニメ: ${list(q.animatedIn)}。` + (q.description ? `説明: ${q.description}` : "");
   }
+  for (const g of o.glues || []) g.summary = `グルー「${g.name}」。部品「${g.partA}」と「${g.partB}」の継ぎ目の頂点 ${g.pairs.length} 組をつなぎ、動いても休みの位置関係のまま一緒に動かす（weight ${g.weight}: 0 なら ${g.partB} が ${g.partA} に付いていき、1 なら逆）。` + (g.description ? `説明: ${g.description}` : "");
   for (const d of o.deformers) d.summary = `格子デフォーマー「${d.name}」（${d.cols}×${d.rows} 点、x ${d.x}・y ${d.y}・幅 ${d.width}・高さ ${d.height}）。曲げる部品: ${list(d.parts)}。` + (d.description ? `説明: ${d.description}` : "");
   for (const a of o.animations) {
     const kb = Object.keys(a.keys.bones), kp = Object.keys(a.keys.params || {}), kd = Object.keys(a.keys.deforms || {}), ks = Object.entries(a.keys.parts || {}).filter(([, v]) => v.visible || v.drawOrder).map(([k]) => k), ko = Object.keys(a.baked.opacity || {});
@@ -166,7 +170,7 @@ export function addSummaries(o) {
   o.overview = [
     `これは 2D のメッシュ変形キャラクター「${o.name}」のデータ（Web2D Rig で書き出した、形式 ${o.format} v${o.version}）。` + (o.description ? `説明: ${o.description}` : ""),
     `部品の画像（PNG）を三角形メッシュにし、骨（ボーン）のウェイトで変形させ（スキニング）、キーを補間してアニメにする。Spine や Live2D と同じ考え方。`,
-    `骨 ${o.bones.length}・部品 ${o.parts.length}・アニメ ${o.animations.length}（${list(o.animations.map((a) => a.name))}）・パラメータ ${o.params.length}・格子 ${o.deformers.length}。座標は px で x 右・y 下、角度は rad で画面上の時計回りが正、値は scale ${o.scale} を掛けた後。`,
+    `骨 ${o.bones.length}・部品 ${o.parts.length}・アニメ ${o.animations.length}（${list(o.animations.map((a) => a.name))}）・パラメータ ${o.params.length}・格子 ${o.deformers.length}・グルー ${(o.glues || []).length}。座標は px で x 右・y 下、角度は rad で画面上の時計回りが正、値は scale ${o.scale} を掛けた後。`,
     `骨の親子:\n` + roots.map((r) => tree(r, 0)).join(""),
     `奥から描く順: ${o.parts.map((p) => p.name).join(" → ")}`,
     `各項目の意味・単位は fields、要素ごとの文章は summary、作った人の説明は description にある。補間を自前で持たない場合は animations[].baked（fps ごとに焼いた値）を使えばよい。`,
@@ -183,7 +187,7 @@ export function addSummaries(o) {
 
 // 再現のしかた（この JSON と parts/*.png だけで、ツールと同じ絵を描くための計算）。他の AI や人が一から実装できるように、式まで書く
 export const ALGORITHM = {
-  summary: "時刻 t の絵は 1) 骨の姿勢 2) 部品の頂点（格子 → 頂点の形 → スキニング）3) 表示・描く順・不透明度 を求めて、部品の三角形を奥から描く。値はすべて書き出しの倍率 scale を掛けた後の px。補間を実装したくなければ animations[].baked（fps ごとの骨の値と、形の変わる部品の頂点）を使ってもよい。",
+  summary: "時刻 t の絵は 1) 骨の姿勢 2) 部品の頂点（格子 → 頂点の形 → スキニング → グルー）3) 表示・描く順・不透明度 を求めて、部品の三角形を奥から描く。値はすべて書き出しの倍率 scale を掛けた後の px。補間を実装したくなければ animations[].baked（fps ごとの骨の値と、形の変わる部品の頂点）を使ってもよい。",
   steps: [
     "1. 行列は 2x3 の [a, b, c, d, tx, ty]（x' = a x + c y + tx, y' = b x + d y + ty）。TRS(r, x, y, sx) = [cos r · sx, sin r · sx, −sin r, cos r, x, y]（骨の向きに sx 倍、横方向は 1 倍）。",
     "2. 休みの世界変換: R_bone = R_parent · TRS(bones[].rotation, bones[].x, bones[].y, 1)（根は親なし）。bones は親が先に並ぶ。",
@@ -195,6 +199,7 @@ export const ALGORITHM = {
     "8. 形のずれ（対象 = 格子の点 または 部品の頂点）: パラメータごとに、その対象の shapes を value の順に並べ（default に形がなければ ずれ 0 の点を足す）、パラメータの値を挟む2つを直線で混ぜる（範囲の外は端の形）。全パラメータの分を足し、さらに animations[].keys.deforms[\"deformer:格子\" | \"part:部品\"] を足す。変形キーは offsets の列なので、キーごとの重み w_j = key(そのキーだけ value 1・他は 0 の列, 0)（curve もそのまま）で Σ w_j · offsets_j。",
     "9. 格子デフォーマー: 点 (i, j) の休みの位置は (x + width · i / (cols − 1), y + height · j / (rows − 1))、番号は j · cols + i。頂点 v について gu = clamp((v.x − x) / width · (cols − 1), 0, cols − 1)、gv も同様。ci = min(cols − 2, floor(gu))、cj = min(rows − 2, floor(gv))。重み CR(t) = [(−t³ + 2t² − t)/2, (3t³ − 5t² + 2)/2, (−3t³ + 4t² + t)/2, (t³ − t²)/2] を wu = CR(gu − ci)、wv = CR(gv − cj)。ずれ = Σ_{a,b=0..3} wu[a] · wv[b] · offset[clamp(cj − 1 + b) · cols + clamp(ci − 1 + a)]（添字は 0〜cols−1 / rows−1 に収める）。",
     "10. 部品の頂点: V = vertices（休み）→ 格子があれば V += 格子のずれ → V += 部品の頂点の形のずれ → スキニング v' = Σ w · (W_bone · R_bone⁻¹) · v ÷ Σ w（weights が空の頂点は動かさない）。",
+    "10b. グルー: 全部の部品のスキニングが済んでから、glues を並んだ順に当てる。組 [i, j] ごとに A = partA の頂点 i、B = partB の頂点 j（今の位置）、r = partB.vertices[j] − partA.vertices[i]（休みの位置の差）、w = weight。q = (1 − w) · A + w · B とし、A ← q − w · r、B ← q + (1 − w) · r。続いて spread > 0 なら、組の頂点の動き δ（A と B それぞれ、当てる前後の差）を同じ部品の組でない頂点 k へ配る: 組の頂点 i との休みの距離 d = |vertices[k] − vertices[i]| が spread 未満のものについて f_i = (1 + cos(π d / spread)) / 2、δ_k = max f · Σ f_i δ_i / Σ f_i を足す。休みの姿勢では位置は変わらない。baked.parts はスキニング前の値なので、baked を使うときもスキニングの後にこれを当てる。",
     "11. 表示: visible のキーは段階的（t 以下で最も遅いキーの値、最初のキーより前は最後のキーの値）。なければ parts[].visible。",
     "12. 描く順: drawOrder のキー（段階的、規則は表示と同じ）の値 n は「休みの drawOrder が n より小さい部品の数」なので位置 n − 0.5。キーがなければ休みの drawOrder。小さい順に奥から描き、同じなら休みの drawOrder の順。",
     "13. 不透明度: key(keys.parts[部品].opacity, parts[].opacity) を 0〜1 に収め、画素のアルファに掛ける。",
@@ -263,6 +268,11 @@ export const FIELDS = {
   "params[].affects": F("object", "このパラメータで形が変わるもの: deformers（格子）, parts（頂点を直接動かす部品）, partsViaDeformers（格子を通して曲がる部品）"),
   "params[].shapeValues": F("number[]", "形を登録した値。値の間は隣の2つの形を直線で混ぜる"),
   "params[].animatedIn": F("string[]", "このパラメータにキーがあるアニメの名前"),
+  "glues[]": F("object", "グルー。2つの部品（partA, partB）の継ぎ目の頂点を組（pairs）にしてつなぎ、別々に動いても継ぎ目が開かないようにする。スキニングの後に当てる（algorithm の 10b）"),
+  "glues[].pairs": F("[number, number][]", "[partA の頂点の番号, partB の頂点の番号] の組"),
+  "glues[].weight": F("number", "合わせる先（0〜1）。0 なら partB が partA に付いていき、1 なら partA が partB に付いていく、0.5 なら両方が半分ずつ寄る"),
+  "glues[].spread": F("number", "組の頂点の動きを、同じ部品のまわりの頂点へ弱めて配る距離（0 なら組の頂点だけ動く）", "px"),
+  "glues[].summary": F("string", "このグルーの要約（文章）"),
   "deformers[]": F("object", "格子デフォーマー。x, y, width, height の矩形に cols×rows の点（番号は 行×cols+列、左上から）。ずれは Catmull-Rom の双3次で頂点へ配る"),
   "deformers[].parts": F("string[]", "この格子で曲がる部品の名前"),
   "shapes[]": F("object", "パラメータ param が value のときの、格子の点（target deformer）か部品の頂点（target part）のずれ offsets（px）。計算の順は 格子 → 頂点の形 → スキニング"),
@@ -323,6 +333,13 @@ export const FORMAT_MD = `# character.json の形式（web2d-rig-export v1）
 - animations[].keys.deforms["deformer:格子の名前" | "part:部品の名前"]: アニメの中で直接付けた変形のキー（time, offsets）。
   キーの間は骨と同じ補間（catmull-rom / linear）で offsets を混ぜ、パラメータの形のずれに足す
 - baked.parts[部品]: 形の変わる部品の、コマごとの頂点（スキニング前の休みの座標）。これを vertices の代わりに使えば計算を持たなくてよい
+
+## glues（グルー）
+- name, partA, partB（部品の名前）, weight（0〜1）, spread（px）, pairs（[partA の頂点の番号, partB の頂点の番号] の組）
+- 全部の部品のスキニングの後に、並んだ順に当てる。組ごとに A, B を今の位置、r = partB.vertices[j] − partA.vertices[i]（休みの差）として
+  q = (1 − w)·A + w·B、A ← q − w·r、B ← q + (1 − w)·r。休みでは変わらず、動くと継ぎ目が休みの位置関係のまま一緒に動く
+- spread > 0 なら、組の頂点の動き δ を同じ部品のまわりの頂点 k へ配る: 休みの距離 d < spread の組の頂点 i ごとに f = (1 + cos(π d / spread)) / 2、δ_k = max f · Σ f δ / Σ f
+- baked.parts を使うときも、スキニングの後にこれを当てる
 
 ## project.chara.json
 - このツールのプロジェクト全体（素材の画像は data URL）。ツールの「開く」でこの zip を選ぶと、これを読んで続きから編集できる。

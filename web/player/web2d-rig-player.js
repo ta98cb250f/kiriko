@@ -2,7 +2,7 @@
 // ツールのコードは使わない（他のエンジンへ移すときの見本と、書き出しが過不足ないことの検査を兼ねる）。
 // 計算の決まりは character.json の fields と FORMAT.md に書いたもの:
 //   1) 骨: 休みの姿勢 + キーの補間（なめらか＝不等間隔 Catmull-Rom / 直線 / キーごとの curve）。揺れ物（spring）の骨は baked の値
-//   2) 部品の頂点: 休みの頂点 → 格子デフォーマー（Catmull-Rom 双3次）→ 頂点の形 → スキニング
+//   2) 部品の頂点: 休みの頂点 → 格子デフォーマー（Catmull-Rom 双3次）→ 頂点の形 → スキニング → グルー（継ぎ目の頂点をつなぐ）
 //   3) 表示・描く順は段階的、不透明度は補間して 0〜1 に収める
 // 使い方: const pl = new RigPlayer(json); pl.frame("run", 0.25) → { parts: [{ name, verts, uvs, triangles, opacity }]（描く順） }
 
@@ -193,6 +193,30 @@ export class RigPlayer {
         return sum > 0 ? [x / sum, y / sum] : v;
       });
       out.push({ name: p.name, image: p.image, verts, uvs: p.uvs, triangles: p.triangles, opacity, visible, order, rest: p.drawOrder });
+    }
+    // グルー: 全部の部品のスキニングの後、組ごとに q = (1−w)A + wB、A = q − w·r、B = q + (1−w)·r（r は休みの B − A）
+    const byName = Object.fromEntries(out.map((x, i) => [x.name, { o: x, rest: this.j.parts[i].vertices }]));
+    for (const g of this.j.glues || []) {
+      const A = byName[g.partA], B = byName[g.partB], w = g.weight ?? 0.5;
+      if (!A || !B) continue;
+      const dA = [], dB = [];
+      for (const [i, j] of g.pairs) {
+        const a = A.o.verts[i], b = B.o.verts[j], rx = B.rest[j][0] - A.rest[i][0], ry = B.rest[j][1] - A.rest[i][1];
+        const qx = (1 - w) * a[0] + w * b[0], qy = (1 - w) * a[1] + w * b[1];
+        const na = [qx - w * rx, qy - w * ry], nb = [qx + (1 - w) * rx, qy + (1 - w) * ry];
+        dA.push([na[0] - a[0], na[1] - a[1]]); dB.push([nb[0] - b[0], nb[1] - b[1]]);
+        A.o.verts[i] = na; B.o.verts[j] = nb;
+      }
+      // spread: 組の頂点の動きを、同じ部品のまわりの頂点へ f = (1 + cos(π d / spread)) / 2 で弱めて配る
+      if (g.spread > 0) for (const [P, idx, D] of [[A, g.pairs.map((x) => x[0]), dA], [B, g.pairs.map((x) => x[1]), dB]]) {
+        const set = new Set(idx);
+        P.rest.forEach((r, k) => {
+          if (set.has(k)) return;
+          let sx = 0, sy = 0, sw = 0, mx = 0;
+          idx.forEach((i, n) => { const d = Math.hypot(r[0] - P.rest[i][0], r[1] - P.rest[i][1]); if (d >= g.spread) return; const f = (1 + Math.cos((Math.PI * d) / g.spread)) / 2; sx += f * D[n][0]; sy += f * D[n][1]; sw += f; mx = Math.max(mx, f); });
+          if (sw > 0) P.o.verts[k] = [P.o.verts[k][0] + (mx * sx) / sw, P.o.verts[k][1] + (mx * sy) / sw];
+        });
+      }
     }
     // 描く順: drawOrder のキーの値 n は「休みの drawOrder が n より小さい部品の数」＝ n−0.5 の位置。同じなら休みの順
     return { parts: out.filter((x) => x.visible).sort((x, y) => x.order - y.order || x.rest - y.rest) };
