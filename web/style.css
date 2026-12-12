@@ -101,6 +101,11 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 #modbar button { pointer-events: auto; background: rgba(28, 32, 41, .82); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border-color: var(--line-2); }
 #modbar button.active { background: rgba(101, 130, 245, .32); border-color: var(--accent-line); }
 #viewport canvas, #modbar { touch-action: none; }
+/* 長押し・ゆっくりのドラッグで、ページの文字がまとめて選ばれたり（iPhone・iPad の Safari）、メニューや拡大鏡が出たりしないようにする。
+   文字を打つ欄と案内の本文だけは選べる */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, .guide-body, .guide-body * { -webkit-user-select: text; user-select: text; }
+canvas, img, button { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #tlCanvas { touch-action: pan-y; }
 .mobile, .mobile-block { display: none; }
 body { height: 100dvh; grid-template-columns: minmax(0, 1fr); }
