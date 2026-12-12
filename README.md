@@ -14,6 +14,20 @@ Web2D Rig — a browser-based 2D character rigging and animation tool that works
 
 新しい機能を足すときも、この2つを崩しません。スマートフォンで操作できること、JSON の説明だけで再現できることを保ちます。
 
+## サンプル: ミオ
+
+![待機と手を振るアニメ（書き出した character.json と PNG だけを再生の見本で描いたもの）](samples/girl/mio.gif)
+
+使い方の見本として作った少女のキャラクターです。絵は部品ごとに描き（重なりで隠れる所まで描いてある）、1枚の透過 PNG に並べてあります。それをこのツールの AI の道具（`window.web2dRig.call`）だけで切り出し、骨・ウェイト・揺れ物（横髪）・アニメを組みました。
+
+- 部品 20（後ろ髪・前髪・横髪・顔・目と閉じた目・口と開いた口・首・胴・腕は上腕・前腕・手に分ける・脚）、骨 13、アニメ 2（待機: 息・首の傾き・まばたき、手を振る: 肘から先を3往復・手と口の差し替え）
+- [`samples/girl/mio.chara.json`](samples/girl/mio.chara.json): ツールの「開く」で開いて、そのまま編集できるプロジェクト
+- [`samples/girl/mio.zip`](samples/girl/mio.zip): 書き出し（character.json・parts/*.png・FORMAT.md・project.chara.json）
+- [`samples/girl/mio_parts.png`](samples/girl/mio_parts.png): 素材の画像（部品を並べたもの）
+- [`samples/girl/build.mjs`](samples/girl/build.mjs): 絵（[`art.mjs`](samples/girl/art.mjs) の SVG）から上の全部を作り直すスクリプト。道具をどの順で呼べばキャラになるかの見本でもあります（`node samples/girl/build.mjs`、Playwright と Chromium、GIF には ffmpeg が要る）
+
+上の GIF はツールのコードを使わず、mio.zip の character.json と PNG だけを再生の見本（`web/player/web2d-rig-player.js`）で描いたものです。ツールの描画と画素で一致することを `tests/pixel.mjs` で確かめています。
+
 ## 流れ
 
 画像を読み込む → 範囲を切り出して部品にする → 配置・描画順 → メッシュ → 骨 → ウェイト → 変形（デフォーマー）→ キーとアニメーション → zip で書き出し。
@@ -106,6 +120,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
   - `js/main.js` 画面と操作
   - `js/agent.js` AI の道具（WebMCP と window.web2dRig）
   - `player/web2d-rig-player.js` 書き出しの再生の見本
+- `samples/girl/` サンプルのキャラクター（ミオ）と、それを道具だけで組むスクリプト
 - `tests/` 検査
 
 ## 検査と手元での実行
@@ -130,6 +145,8 @@ npm run serve          # http://localhost:8000/ で開く
 ## English summary
 
 Web2D Rig is a no-build HTML/JavaScript tool for 2D mesh-deformation characters (similar in spirit to Spine or Live2D). Load PSD/PNG/WebP (or green-screen images), cut them into parts, build triangle meshes, add a bone hierarchy with weights, add lattice/vertex deformers driven by parameters, and animate bones, parameters, opacity and draw order with per-key easing and spring bones.
+
+`samples/girl/` contains a sample character (Mio): part artwork, an editable project, an export zip, and the script that builds the rig using only the AI tools.
 
 Export produces a zip with `character.json` (format `web2d-rig-export` v1) and part PNGs. The JSON is self-describing: it contains an overview, per-field documentation, and an `algorithm` section describing the exact evaluation order and formulas, plus baked samples. `web/player/web2d-rig-player.js` is a small reference player that renders from the export alone; `tests/pixel.mjs` checks it matches the editor's own rendering pixel by pixel.
 
