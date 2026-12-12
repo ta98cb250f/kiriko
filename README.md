@@ -7,7 +7,9 @@ A browser-based 2D character rigging and animation tool. It works on smartphones
 - Live version: https://ta98cb250f.github.io/web2d-rig/
 - The user interface is in Japanese. A Japanese README is at [docs/README.ja.md](docs/README.ja.md).
 
-## Sample
+## Samples
+
+### Walking girl
 
 <img src="samples/walking-girl/walk.gif" alt="A girl walking in side view" width="200">
 
@@ -18,6 +20,14 @@ A browser-based 2D character rigging and animation tool. It works on smartphones
 - The leg motion follows measured human walking curves.
 
 [Open it in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=walking-girl) with no download, or choose New (新規) → Open sample (見本を開く) in the tool. The AI tool `open_project` takes `sample: "walking-girl"`.
+
+### Kohaku the fox
+
+<img src="samples/kohaku/kohaku.gif" alt="Kohaku blinks and turns left and right" width="200">
+
+[Kohaku](samples/kohaku/) looks left and right in a six-second loop. In the animation timeline, compare the gaze (目線) and head turn (顔の向き) tracks to see how the eyes lead the head. The blink (まばたき) track works together with eyelid opacity.
+
+[Open Kohaku in the tool](https://ta98cb250f.github.io/web2d-rig/?sample=kohaku), choose 新規 → 見本を開く: 左右を向く子ぎつね「コハク」, or pass `sample: "kohaku"` to `open_project`.
 
 ## Two principles
 
@@ -142,6 +152,7 @@ Coordinates are source-image pixels (x right, y down). Angles are radians, with 
   - `js/agent.js` AI tools (WebMCP and `window.web2dRig`)
   - `js/help.js` help text and how each screenshot is taken / `help/*.jpg` annotated screenshots
   - `player/web2d-rig-player.js` reference player for the export
+- `samples/kohaku/` — fox sample (editable project and animated preview)
 - `samples/walking-girl/` — sample character (parts, project, export, build script)
 - `tests/` — tests
 - `docs/README.ja.md` — Japanese README
@@ -153,7 +164,7 @@ npm test               # math, export, import, and vertex match with the referen
 npm run test:pixel     # re-renders exports with the reference player and compares pixels with the editor (needs Playwright + Chromium)
 npm run test:agent     # builds and exports a character using only the AI tools; also checks WebMCP registration and phone layouts
 npm run help:shots     # retakes the help screenshots web/help/*.jpg (after UI changes; HELP_PROJECT=x.chara.json picks the character)
-npm run serve          # serves the tool at http://localhost:8000/
+npm run serve          # serves the tool and samples at http://localhost:8000/
 ```
 
 Set `WEB2D_RIG_PROJECTS=a.chara.json:b.chara.json` to run the same checks on your own projects.

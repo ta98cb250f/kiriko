@@ -8,9 +8,19 @@
 
 ## サンプル
 
+### 横向きに歩く少女
+
 <img src="../samples/walking-girl/walk.gif" alt="横向きに歩く少女" width="200">
 
 [samples/walking-girl](../samples/walking-girl/) は、部品の PNG から AI の道具だけで組んだ、横向きに歩く少女です。腕と脚は1枚の絵をウェイトで曲げ、スカートは格子デフォーマー、ポニーテールとリボンは揺れ物、脚の動きは人の実測の歩きを載せ替えたものです。[ツールで開く](https://ta98cb250f.github.io/web2d-rig/?sample=walking-girl)（ダウンロード不要）か、ツールの「新規」→「見本を開く」で、そのまま編集できます。AI の道具では `open_project` に `sample: "walking-girl"`。
+
+### 左右を向く子ぎつね「コハク」
+
+<img src="../samples/kohaku/kohaku.gif" alt="まばたきして左右を向くコハク" width="200">
+
+[コハク](../samples/kohaku/) は6秒間のループで左右を見回します。タイムラインで「目線」と「顔の向き」のキーを比べると、顔より先に目が動く様子がわかります。「まばたき」には、まぶたの不透明度の変化も組み合わせています。
+
+[ツールで開く](https://ta98cb250f.github.io/web2d-rig/?sample=kohaku)か、「新規」→「見本を開く: 左右を向く子ぎつね『コハク』」を選びます。AI の道具では `open_project` に `sample: "kohaku"` を指定します。
 
 ## Web2D Rig の2つの柱
 
@@ -117,6 +127,7 @@ await web2dRig.call("render_frame", { time: 0.25 });                         // 
   - `js/agent.js` AI の道具（WebMCP と window.web2dRig）
   - `js/help.js` 使い方の案内（画面の「?」で開く）の文と、写真の撮り方 / `help/*.jpg` 番号の印を付けた画面写真
   - `player/web2d-rig-player.js` 書き出しの再生の見本
+- `samples/kohaku/` 子ぎつねのサンプル（プロジェクト・プレビュー GIF）
 - `samples/walking-girl/` サンプル（部品・プロジェクト・書き出し・組み立てのスクリプト）
 - `tests/` 検査
 - `docs/README.ja.md` この文書（日本語の README）
@@ -128,7 +139,7 @@ npm test               # 計算・書き出し・読み込み・再生の見本�
 npm run test:pixel     # 書き出しを再生の見本で描き直し、ツールの描画と画素で比べる（Playwright と Chromium が要る）
 npm run test:agent     # AI の道具だけでキャラを作って書き出す。WebMCP の登録、スマートフォンの表示も確かめる
 npm run help:shots     # 案内の写真 web/help/*.jpg を撮り直す（画面を変えたら。HELP_PROJECT=x.chara.json で写すキャラを変えられる）
-npm run serve          # http://localhost:8000/ で開く
+npm run serve          # 見本をコピーし、http://localhost:8000/ で開く
 ```
 
 `WEB2D_RIG_PROJECTS=a.chara.json:b.chara.json` を付けると、手元のプロジェクトでも同じ検査をします。

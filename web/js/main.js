@@ -1121,8 +1121,11 @@ async function openProject(obj) {
   // 両方の画面（素材・組み立て）を合わせる
   const m = app.mode; app.mode = "layout"; fitView(); app.mode = "source"; fitView(); app.mode = m; redraw();
 }
-// 見本（公開先では samples/ に置く。Pages のワークフローが samples/walking-girl から写す）
-export const SAMPLES = { "walking-girl": { name: "横向きに歩く少女", url: "samples/walking-girl/walk.chara.json" } };
+// Pages のワークフローが各見本のプロジェクトを web/samples/ に写す
+export const SAMPLES = {
+  "walking-girl": { name: "横向きに歩く少女", url: "samples/walking-girl/walk.chara.json" },
+  kohaku: { name: "左右を向く子ぎつね「コハク」", url: "samples/kohaku/kohaku.chara.json" },
+};
 async function openSample(id) {
   const s = SAMPLES[id]; if (!s) throw new Error("見本がありません: " + id);
   flash("見本を読み込み中…");
