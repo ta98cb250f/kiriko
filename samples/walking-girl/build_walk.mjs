@@ -52,7 +52,7 @@ const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("con
 await page.goto(srv.base + "/"); await page.waitForFunction(() => window.web2dRig);
 
 const input = {
-  parts, facing, cycle, MOCAP, placement, jointsFix, keyTol: parseFloat(opt("--key-tol", "4")), keyTogether: !args.includes("--key-per-bone"),
+  parts, facing, cycle, MOCAP, placement, jointsFix, keyTol: parseFloat(opt("--key-tol", "4")), keyTogether: !args.includes("--key-per-bone"), skirtRows: opt("--skirt-rows"), skirtCols: opt("--skirt-cols"), skirtKA: opt("--skirt-ka"),
   images: Object.fromEntries(Object.entries(files).filter(([k]) => parts.some((p) => p.key === k)).map(([k, b]) => [k, "data:image/png;base64," + Buffer.from(b).toString("base64")])),
 
 };
@@ -297,15 +297,32 @@ const result = await page.evaluate(async (I) => {
 
   // ---- スカート全体を格子で曲げる: 腿が前（後ろ）へ出た角度に合わせて、裾の前（後ろ）を押し出す ----
   {
-    const SK = B.skirt.part, MAXD = 40, hemD = J.skirt_hem[1] - J.pelvis[1], cols = 5, rows = 4;
+    const SK = B.skirt.part, MAXD = 40, hemD = J.skirt_hem[1] - J.pelvis[1], cols = +(I.skirtCols || 7), rows = +(I.skirtRows || 6), KA = +(I.skirtKA || 1.7);
     const dfm = await call("add_deformer", { parts: [SK], cols, rows, name: "スカートの格子" });
     const push = Math.max(20, hemD * Math.sin(MAXD * deg) - 30);
+    // 扇の要: スカートの腰の幅と裾の幅から、左右の端の線が交わる点（腰の中央の上）
+    const sv = M.restVerts(p.parts.find((q) => q.id === SK || q.name === SK)), sy0 = Math.min(...sv.map((v) => v[1])), sy1 = Math.max(...sv.map((v) => v[1]));
+    const band = (y0, y1) => { const xs = sv.filter((v) => v[1] >= y0 && v[1] <= y1).map((v) => v[0]); return [Math.min(...xs), Math.max(...xs)]; };
+    const wb = band(sy0, sy0 + 0.1 * (sy1 - sy0)), hb = band(sy1 - 0.1 * (sy1 - sy0), sy1);
+    const waistY = sy0, hemY = sy1, waistW = wb[1] - wb[0], waistC = (wb[0] + wb[1]) / 2, hemW = hb[1] - hb[0];
+    const apex = [waistC, waistY - (hemY - waistY) * waistW / Math.max(1, hemW - waistW)], hemLen = hemY - waistY;
     for (const [pn, side] of [["スカート前", 1], ["スカート後", -1]]) {
       await call("add_param", { name: pn, min: 0, max: MAXD, default: 0, description: `腿が${side > 0 ? "前" : "後ろ"}へ出た角度（度）。裾の${side > 0 ? "前" : "後ろ"}を押し出す` });
-      const offs = [];
+      // スカートは腰から裾へ扇形に広がるひだの線でできている。格子の点を、その点を通るひだの線（扇の要から引いた直線）の上の
+      // 布として扱い、腰の線からの道のりを保ったまま線を曲げる＝丈が伸びない。前の端ほど大きく、裾ほど大きく曲げる（裾が前へ出ると上がる）
+      const d = p.deformers.find((x) => x.id === dfm.id), offs = [];
+      const amax = Math.asin(Math.min(0.95, push / hemLen)) * KA;
       for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        const t = (j / (rows - 1)) ** 1.4, u = i / (cols - 1), hf = (side * dir > 0 ? u : 1 - u) ** 1.5;
-        offs.push([side * dir * push * t * (0.35 + 0.65 * hf), -push * 0.12 * t * hf]);
+        const P = [d.x + (d.w * i) / (cols - 1), d.y + (d.h * j) / (rows - 1)];
+        let e = [P[0] - apex[0], P[1] - apex[1]]; const el = Math.hypot(...e); e = [e[0] / el, e[1] / el];
+        const A = [apex[0] + (e[0] * (waistY - apex[1])) / e[1], waistY], rho = (P[1] - waistY) / e[1], Lline = (hemY - waistY) / e[1];
+        if (rho <= 0) { offs.push([0, 0]); continue; }
+        const u = Math.max(0, Math.min(1, (A[0] - (waistC - waistW / 2)) / waistW)), hf = (side * dir > 0 ? u : 1 - u) ** 1.5;
+        const a = side * dir * amax * (0.35 + 0.65 * hf), n = 40;
+        let x = A[0], y = A[1];
+        for (let k = 0; k < n; k++) { const sg = ((k + 0.5) / n) * rho, th = a * Math.min(1.3, sg / Lline) ** 0.8, ds = rho / n;
+          x += ds * (e[0] * Math.cos(th) + e[1] * Math.sin(th)); y += ds * (-e[0] * Math.sin(th) + e[1] * Math.cos(th)); }
+        offs.push([x - P[0], y - P[1]]);
       }
       await call("set_shape", { param: pn, value: MAXD, target_kind: "deformer", target: dfm.id, offsets: offs });
     }
