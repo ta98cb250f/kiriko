@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Kiriko — 2D キャラクターのリグとアニメ</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="btnLeft" class="mobile" title="画像・部品・骨の一覧">☰</button>
+  <strong class="title">Kiriko</strong>
+  <input id="projName" class="projname" title="プロジェクト名" value="character">
+  <button id="btnNew" class="desktop" title="新しいプロジェクト">新規</button>
+  <button id="btnOpen" class="desktop" title="保存したプロジェクト（.json）か書き出した zip を開く">開く</button>
+  <button id="btnSave" class="desktop" title="プロジェクトを .json で保存（画像も入る）">保存</button>
+  <button id="btnExport" class="primary" title="部品の画像と JSON を zip で書き出す">書き出し (zip)</button>
+  <span class="sep"></span>
+  <button id="btnUndo" title="元に戻す (Ctrl+Z)">↶</button>
+  <button id="btnRedo" title="やり直し (Ctrl+Shift+Z)">↷</button>
+  <span class="sep"></span>
+  <nav id="modes">
+    <button data-mode="source" title="画像から部品を切り出す (1)"><span class="num">1 </span>素材</button>
+    <button data-mode="layout" title="部品の配置・描画順 (2)"><span class="num">2 </span>配置</button>
+    <button data-mode="mesh" title="メッシュの編集 (3)"><span class="num">3 </span>メッシュ</button>
+    <button data-mode="bone" title="骨を作る (4)"><span class="num">4 </span>ボーン</button>
+    <button data-mode="weight" title="ウェイトを塗る (5)"><span class="num">5 </span>ウェイト</button>
+    <button data-mode="deform" title="デフォーマー: 格子・頂点の形をパラメータで変える (6)"><span class="num">6 </span>変形</button>
+    <button data-mode="anim" title="キーとアニメーション (7)"><span class="num">7 </span>アニメ</button>
+  </nav>
+  <span class="grow"></span>
+  <button id="btnRight" class="mobile" title="選んだものの設定">設定</button>
+  <button id="btnHelp" class="desktop" title="使い方">使い方</button>
+  <input type="file" id="fileImages" accept="image/*,.psd,.psb,image/vnd.adobe.photoshop" multiple hidden>
+  <input type="file" id="fileProject" accept=".json,.zip,application/json,application/zip" hidden>
+</header>
+<main>
+  <aside id="left">
+    <section class="mobile-block">
+      <h3>ファイル</h3>
+      <div class="row"><button id="btnNew2">新規</button><button id="btnOpen2">開く</button><button id="btnSave2">保存</button><button id="btnHelp2">使い方</button></div>
+    </section>
+    <section>
+      <h3>画像 <button id="btnAddImage" class="small">読み込む</button></h3>
+      <label class="chk"><input type="checkbox" id="chkChroma" checked> 緑 (#00FF00) の背景を透明に（透過画像はそのまま）</label>
+      <ul id="imageList" class="list"></ul>
+    </section>
+    <section>
+      <h3>部品 <span class="hint">上ほど手前</span></h3>
+      <ul id="partList" class="list"></ul>
+    </section>
+    <section>
+      <h3>骨</h3>
+      <ul id="boneList" class="list"></ul>
+    </section>
+  </aside>
+  <div id="viewport">
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="modbar"></div>
+    <div id="hint"></div>
+  </div>
+  <aside id="right"><div id="props"></div></aside>
+</main>
+<footer id="timeline">
+  <div class="tlbar">
+    <select id="clipSel" title="アニメーション"></select>
+    <button id="btnClipAdd" class="small" title="アニメーションを足す">＋</button>
+    <button id="btnClipDup" class="small" title="複製">複製</button>
+    <button id="btnClipDel" class="small" title="消す">削除</button>
+    <span class="sep"></span>
+    <button id="btnPrevKey" title="前のキー (,)">|◀</button>
+    <button id="btnPlay" title="再生 / 停止 (Space)">▶</button>
+    <button id="btnNextKey" title="次のキー (.)">▶|</button>
+    <span id="timeLabel" class="mono">0.000 s</span>
+    <span class="sep"></span>
+    <button id="btnKeyBone" title="選んだ骨にキーを打つ (K)">キー</button>
+    <button id="btnKeyAll" title="全部の骨にキーを打つ (Shift+K)">全部にキー</button>
+    <button id="btnKeyDel" title="選んだキーを消す (Delete)">キーを消す</button>
+    <button id="btnCopyPose" title="今の姿勢を写す">姿勢を写す</button>
+    <button id="btnPastePose" title="写した姿勢を今の時刻に貼る">貼る</button>
+    <label class="chk"><input type="checkbox" id="chkOnion"> 前後のキーを薄く表示</label>
+    <span class="grow"></span>
+    <label>長さ <input id="clipLen" type="number" step="any" class="num"> s</label>
+    <label class="chk"><input type="checkbox" id="clipLoop"> ループ</label>
+    <select id="clipInterp"><option value="smooth">なめらか</option><option value="linear">直線</option></select>
+    <label>速さ <select id="playSpeed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option></select></label>
+  </div>
+  <div id="tlScroll"><canvas id="tlCanvas"></canvas></div>
+</footer>
+<dialog id="dlgExport">
+  <form method="dialog">
+    <h3>書き出し (zip)</h3>
+    <p class="hint">中身: parts/*.png、character.json（汎用の形式）、FORMAT.md（形式の説明）、project.chara.json（開き直す用）、選べば sprites/（スプライトシート・連番）</p>
+    <label>倍率 <input id="expScale" type="number" step="any" class="num"></label>
+    <label>焼くコマ数 (fps) <input id="expFps" type="number" step="1" class="num"></label>
+    <label class="chk"><input type="checkbox" id="expSheet" checked> スプライトシート（アニメごとに1枚、透過 PNG ＋ JSON）も入れる</label>
+    <label class="chk"><input type="checkbox" id="expSeq"> 連番 PNG（1コマ1枚）も入れる</label>
+    <p class="hint">動画（WebM）は今のアニメを、背景の色を付けて別のファイルで書き出す（再生と同じ時間がかかる）。</p>
+    <label>動画の背景 <input type="color" id="expBg" value="#ffffff"></label>
+    <div class="row"><button type="button" id="btnVideo">動画 (WebM) を書き出す</button></div>
+    <menu><button value="cancel">やめる</button><button id="btnDoExport" value="ok" class="primary">書き出す</button></menu>
+  </form>
+</dialog>
+<dialog id="dlgHelp">
+  <form method="dialog">
+    <h3>使い方</h3>
+    <ol class="help">
+      <li><b>素材</b>: 画像を読み込み、切り出す範囲を囲んで部品にする。透過画像（PNG・WebP）はそのまま、緑 (#00FF00) の背景の画像は緑を抜いて読む。<b>PSD</b> を選ぶと、レイヤーごとに部品になる（位置・重なり順・非表示・不透明度はそのまま、グループ名は説明へ。8 bit の RGB・グレースケール）。<br>「自動」: 透明な背景の画像で、部品の上をクリックすると輪郭を自動でとる。「多角形」: クリックで点を打ち、最初の点をクリックか Enter で閉じる（Backspace で1点戻す、Esc で取り消し）。「矩形」: ドラッグ。選んだ部品の輪郭の点はドラッグで直せる。</li>
+      <li><b>配置</b>: 部品をクリックで選び、ドラッグで動かす。右の「不透明度」で休みのときの透け具合。Shift+ドラッグで回す。描画順は左の一覧の ▲▼。</li>
+      <li><b>メッシュ</b>: 頂点をドラッグで動かす。ダブルクリックで頂点を足す。Delete で選んだ頂点を消す。右の「作り直す」で間隔を決めて自動で作る。</li>
+      <li><b>ボーン</b>: 何もない所からドラッグ、または Shift+ドラッグで骨を作る（選んだ骨の子になり、先の近くから始めると先につながる）。骨の根元をドラッグで動かす、先をドラッグで向きと長さ。Alt を押すと子を動かさない。右の「揺れ物（ばね）」を入れた骨は、アニメで親の動きに遅れて揺れる（髪・布・裾に。揺れの速さ・止まりやすさ・重力・効きを調整）。</li>
+      <li><b>ウェイト</b>: 部品と骨を選び、ドラッグで塗る（Shift で減らす）。右の「自動ウェイト」で距離から付け直す。</li>
+      <li><b>変形（デフォーマー）</b>: 「パラメータを足す」（例: 胴のひねり）→ スライダーを最大や最小へ → 部品の格子の点（「格子デフォーマーを付ける」で付く。なければ頂点）をドラッグで形を作る。値の間は形が混ざり、いくつものパラメータは足し合わさる。「やわらかく動かす」の範囲で周りの点も一緒に動く。</li>
+      <li><b>アニメ</b>: 骨をドラッグで回す（今の時刻にキーが入る）。右のパラメータのスライダーを動かすと、変形もキーになる。左上の「変形」を押すと、部品の格子の点（なければ頂点）をドラッグして、パラメータを作らずにその時刻の変形のキーにできる。Ctrl+ドラッグで動かす。Alt+ドラッグで骨の先を目標へ（親と2本で曲げる）。部品を選ぶと右に「不透明度」のスライダーがあり、動かすとその時刻のキーになる（キーの間はなめらかに変わる。フェードや差し替えの重ねに）。下のタイムラインで時刻・キーを選ぶ。キーを選ぶと右に「緩急」があり、そのキーから次のキーまでの動き方（直線・ゆっくり出る・ゆっくり止まる・止める・ベジェ）を決められる。キーはドラッグで時刻を動かせる。</li>
+      <li><b>書き出し</b>: zip に部品の PNG・character.json（汎用の形式）・プロジェクトを入れる。選べばアニメごとのスプライトシート（透過 PNG ＋ JSON）と連番 PNG も入る。「動画 (WebM) を書き出す」で今のアニメを背景色つきの動画に（再生と同じ時間がかかる）。</li>
+      <li>画面の移動: 右ドラッグ・中ドラッグ・Space+ドラッグ。拡大縮小: ホイール。F で全体を表示。</li>
+      <li><b>スマートフォン・タブレット</b>: 2本指で移動と拡大縮小。Shift・Ctrl・Alt やキーの代わりは、画面の左上のボタン（回す・動かす・IK・子の骨を作る・減らす・削除など）。縦画面は上に描く画面、その下に左の一覧と右の設定を並べる。横画面は左に一覧、右上の「設定」で設定を開く。</li>
+      <li><b>説明</b>: キャラクター（素材のモード）・部品（配置）・骨（ボーン）・パラメータと格子（変形）・アニメ（アニメ）に「説明」を書ける。書き出しの character.json に、各項目の意味の表（fields）・全体の概要（overview）・要素ごとの要約（summary）と一緒に入り、他の AI や人がそのファイルだけで理解できる。</li>
+      <li>作業は自動でこのブラウザに保存される。別の PC へは「保存」の .json で持ち運ぶ。「開く」は .json のほか、書き出した zip も開ける（続きから編集できる）。画像はどこにも送られない。</li>
+    </ol>
+    <menu><button value="ok" class="primary">閉じる</button></menu>
+  </form>
+</dialog>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

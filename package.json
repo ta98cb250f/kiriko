@@ -1,0 +1,12 @@
+{
+  "name": "kiriko",
+  "private": true,
+  "description": "Browser-based 2D character rigging and animation tool (no build step)",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/test.mjs",
+    "test:pixel": "node tests/pixel.mjs",
+    "serve": "python3 -m http.server -d web 8000"
+  }
+}
