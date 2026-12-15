@@ -37,6 +37,14 @@ A browser-based 2D character rigging and animation tool. It works on smartphones
 
 Play the nine-second greeting and compare the mouth opening and mouth width tracks. The editor plays the animation silently. To hear the greeting, line up [voice.wav](samples/cmb/voice.wav) with the first frame in a video editor. See [voice credits](samples/cmb/README.md).
 
+### Ribbon Rhythm, a 1990s anime-style dance
+
+<img src="samples/ribbon-90s/ribbon-90s.gif" alt="A dancer sways, opens her arms and breaks into a smile" width="288">
+
+[Open Ribbon Rhythm](https://ta98cb250f.github.io/web2d-rig/?sample=ribbon-90s), choose it under New, or pass `sample: "ribbon-90s"` to `open_project`.
+
+Watch the forearms and wrists around the eight-second mark in this 16-second loop. Each eye uses the white of the eye as a clipping mask for the iris and highlights. The editor plays silently. [Editing notes and the separate 120 BPM track](samples/ribbon-90s/).
+
 ## Two principles
 
 1. **Usable on a smartphone.** There is nothing to install. Everything from cutting parts to export works in a phone browser. On narrow screens the lists and settings collapse into drawers, two fingers pan and zoom, and on-screen buttons replace modifier keys.
@@ -165,6 +173,7 @@ Coordinates are source-image pixels (x right, y down). Angles are radians, with 
   - `player/web2d-rig-player.js` reference player for the export
 - `samples/kohaku/` — fox sample (editable project and animated preview)
 - `samples/cmb/` — talking VTuber (editable project, animated preview and separate voice track)
+- `samples/ribbon-90s/` — Ribbon Rhythm (editable dance, animated preview and separate music track)
 - `samples/walking-girl/` — sample character (parts, project, export, build script)
 - `tests/` — tests
 - `docs/README.ja.md` — Japanese README

@@ -359,7 +359,7 @@ try {
     });
     await check("見本: 左右を向くコハクを新規・open_project・URL から開ける（スマートフォン）", async () => {
       await sp.click("#btnNew");
-      assert.deepEqual(await sp.locator("#dlgNew .choices button").evaluateAll((buttons) => buttons.map((b) => b.value)), ["walking-girl", "kohaku", "cmb", "empty"]);
+      assert.deepEqual(await sp.locator("#dlgNew .choices button").evaluateAll((buttons) => buttons.map((b) => b.value)), ["walking-girl", "kohaku", "cmb", "ribbon-90s", "empty"]);
       await sp.click('#dlgNew button[value="kohaku"]');
       await sp.waitForFunction(() => window.__app.project.name === "星の森のコハク");
       const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "kohaku" }));
@@ -388,6 +388,24 @@ try {
       await sp.waitForFunction(() => window.__app.project.parts.length === 0);
       await sp.goto(srv.base + "/?sample=cmb");
       await sp.waitForFunction(() => window.web2dRig && window.__app.project.name === "マイクロ波背景放射");
+      assert.equal((await info()).search, "");
+      assert.deepEqual(serrs, []);
+    });
+    await check("見本: リボンのリズムを新規から再生し、道具とURLでも開ける（スマートフォン）", async () => {
+      await sp.tap("#btnNew");
+      await sp.tap('#dlgNew button[value="ribbon-90s"]');
+      await sp.waitForFunction(() => window.__app.project.name === "リボンのリズム" && window.__app.mode === "anim");
+      await sp.tap("#btnPlay");
+      await sp.waitForFunction(() => window.__app.playing && window.__app.time > 0.5);
+      await sp.tap("#btnPlay");
+      const r = await sp.evaluate(() => window.web2dRig.call("open_project", { sample: "ribbon-90s" }));
+      assert.equal(r.clips[0].length, 16);
+      assert.equal(r.clips[0].loop, true);
+      assert.ok(r.params.some((p) => p.name === "口を開けて笑う"));
+      await sp.tap("#btnNew"); await sp.tap("#btnNewEmpty");
+      await sp.waitForFunction(() => window.__app.project.parts.length === 0);
+      await sp.goto(srv.base + "/?sample=ribbon-90s");
+      await sp.waitForFunction(() => window.web2dRig && window.__app.project.name === "リボンのリズム");
       assert.equal((await info()).search, "");
       assert.deepEqual(serrs, []);
     });

@@ -1139,6 +1139,7 @@ export const SAMPLES = {
   "walking-girl": { name: "横向きに歩く少女", url: "samples/walking-girl/walk.chara.json" },
   kohaku: { name: "左右を向く子ぎつね「コハク」", url: "samples/kohaku/kohaku.chara.json" },
   cmb: { name: "話すVTuber「マイクロ波背景放射」", url: "samples/cmb/cmb.chara.json" },
+  "ribbon-90s": { name: "90年代アニメ風ダンス「リボンのリズム」", url: "samples/ribbon-90s/ribbon-90s.chara.json" },
 };
 async function openSample(id) {
   const s = SAMPLES[id]; if (!s) throw new Error("見本がありません: " + id);
